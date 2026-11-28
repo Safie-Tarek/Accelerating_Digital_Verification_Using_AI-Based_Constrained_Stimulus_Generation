@@ -20,7 +20,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Add a non-UVM testbench top under `tb/top/` that instantiates `idma_wrapper`.
+- [ ] Add a non-UVM wrapper smoke-test top under `rtl/testbench/wrapper/` that instantiates `idma_wrapper`.
 - [ ] Provide APB register read/write tasks and a simple AXI memory responder.
 - [ ] Initialize source memory, program one aligned transfer, read `next_id` once, wait for completion, and compare destination bytes.
 - [ ] Add the testbench and all required elaboration sources to `sim/compile.f`.
@@ -31,7 +31,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own `tb/interfaces/apb_if.sv`, `tb/interfaces/axi_if.sv`, and the shared verification package/configuration definitions.
+- [ ] Own `uv_tb/interfaces/apb_if.sv`, `uv_tb/interfaces/axi_if.sv`, and the shared verification package/configuration definitions.
 - [ ] Define clock/reset conventions, widths, common address constants, transfer configuration fields, and analysis transaction fields.
 - [ ] Define the memory model API and the scoreboard/reference-model handoff before those components are implemented.
 - [ ] Document reset polarity, APB launch side effect, completion polling behavior, and zero-length policy.
@@ -41,7 +41,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/agents/apb_agent/`.
+- [ ] Own files under `uv_tb/agents/apb_agent/`.
 - [ ] Implement APB sequence item, sequencer, driver, monitor, and agent configuration.
 - [ ] Support register reads/writes, wait states, reset handling, and observed-transaction analysis output.
 - [ ] Ensure the transfer-launch read is issued once per transfer sequence.
@@ -52,7 +52,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/agents/axi_agent/`, excluding the separately owned memory model.
+- [ ] Own files under `uv_tb/agents/axi_agent/`, excluding the separately owned memory model.
 - [ ] Implement AXI slave request/response items, sequencer, driver, monitor, and agent configuration.
 - [ ] Support read data and write responses, configurable latency, and ready backpressure.
 - [ ] Publish observed read/write transactions through analysis ports.
@@ -62,7 +62,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/memory_model/` and the memory API defined in item 2.
+- [ ] Own files under `uv_tb/memory_model/` and the memory API defined in item 2.
 - [ ] Implement byte-addressed storage, initialization/read APIs, and AXI read/write effects.
 - [ ] Apply write strobes correctly and define behavior for unmapped/out-of-range accesses.
 - [ ] Keep the expected-memory representation separate from the AXI service memory used by the DUT.
@@ -72,7 +72,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/reference_model/`.
+- [ ] Own files under `uv_tb/reference_model/`.
 - [ ] Model a 1D memory-to-memory copy from transfer configuration and initial source bytes.
 - [ ] Handle transfer lengths and byte-level alignment independently of the AXI agent implementation.
 - [ ] Publish expected destination updates through the contract from item 2.
@@ -82,7 +82,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own `tb/env/idma_scoreboard.sv` and its private helper files.
+- [ ] Own `uv_tb/env/idma_scoreboard.sv` and its private helper files.
 - [ ] Subscribe to APB and AXI monitor outputs and expected results from the reference model.
 - [ ] Check programmed addresses/length, AXI read/write behavior, destination data, completion ID, and unexpected or missing activity.
 - [ ] Do not use the AXI service memory as the sole golden reference.
@@ -92,7 +92,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own `tb/env/idma_coverage.sv` and coverage-only helper files.
+- [ ] Own `uv_tb/env/idma_coverage.sv` and coverage-only helper files.
 - [ ] Subscribe to observed APB/AXI transactions, not sequence intent.
 - [ ] Cover transfer length, address alignment, source/destination alignment cross, burst lengths/splitting, response latency, backpressure, completion, and reset scenarios.
 - [ ] Keep coverage collection independent of scoreboard decisions.
@@ -102,7 +102,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/assertions/`.
+- [ ] Own files under `uv_tb/assertions/`.
 - [ ] Add APB and AXI handshake/protocol properties, reset behavior, and relevant completion/busy checks.
 - [ ] Bind or instantiate assertions without changing agent or scoreboard implementation files.
 - [ ] **Done when:** A passing smoke run has no assertion failures and a deliberate protocol violation triggers the expected failure.
@@ -111,7 +111,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own `tb/env/idma_env.sv` and `tb/env/idma_virtual_sequencer.sv`.
+- [ ] Own `uv_tb/env/idma_env.sv` and `uv_tb/env/idma_virtual_sequencer.sv`.
 - [ ] Instantiate the APB/AXI agents, scoreboard, coverage, and memory model using the shared configuration API.
 - [ ] Connect monitor analysis ports and virtual sequencer handles; do not modify the internals of owned agents.
 - [ ] Support active APB master and active AXI slave operation for the baseline configuration.
@@ -121,7 +121,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own files under `tb/sequences/` and `tb/tests/`.
+- [ ] Own files under `uv_tb/sequences/` and `uv_tb/tests/`.
 - [ ] Add APB register access, memory initialization, transfer programming, and completion-wait sequences.
 - [ ] Add a base test and independent tests for register behavior, basic transfer, alignment/length boundaries, burst splitting, backpressure, consecutive requests, zero-length rejection, and reset.
 - [ ] Use the public agent sequence APIs; do not drive interface signals directly from tests.
@@ -131,7 +131,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 **Owner:** ____________________
 
-- [ ] Own `tb/top/tb_top.sv` and simulation setup/reporting files under `sim/`.
+- [ ] Own `uv_tb/top/tb_top.sv` and simulation setup/reporting files under `sim/`.
 - [ ] Instantiate interfaces and DUT, generate clock/reset, set virtual interfaces/configuration, and call `run_test()`.
 - [ ] Add UVM sources and the selected top to `sim/compile.f` in dependency order.
 - [ ] Add commands to compile, run one named test/seed, and run the baseline regression; preserve logs and coverage outputs in ignored result directories.

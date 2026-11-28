@@ -634,44 +634,36 @@ The proposed directory structure is:
 idma_verification/
 |
 +-- rtl/
-|   +-- idma/
-|   +-- wrapper/
+|   +-- backend/                    # iDMA backend implementation and templates
+|   +-- db/                         # iDMA generation configuration files
+|   +-- frontend/                   # Frontend RTL, register descriptions, templates
+|   +-- generated/                  # Bundled generated iDMA RTL
+|   +-- include/                    # iDMA and protocol headers
+|   +-- testbench/
+|   |   +-- backend/                # Retained standalone PULP backend testbenches
+|   |   +-- generated/              # Bundled generated testbench sources
+|   +-- vendor/pulp/                # Pinned upstream dependencies
+|   +-- idma_pkg.sv
+|   +-- idma_wrapper.sv
 |
-+-- tb/
++-- uv_tb/                          # UVM environment scaffold
 |   +-- top/
-|   |   +-- tb_top.sv
-|   |
 |   +-- interfaces/
-|   |   +-- apb_if.sv
-|   |   +-- axi_if.sv
-|   |
 |   +-- agents/
-|   |   +-- apb_agent/
-|   |   +-- axi_agent/
-|   |
 |   +-- env/
-|   |   +-- idma_env.sv
-|   |   +-- idma_virtual_sequencer.sv
-|   |   +-- idma_scoreboard.sv
-|   |   +-- idma_coverage.sv
-|   |
 |   +-- reference_model/
-|   |
 |   +-- memory_model/
-|   |
 |   +-- tests/
-|   |
 |   +-- sequences/
-|   |
 |   +-- assertions/
 |
 +-- sim/
-|   +-- filelist.f
+|   +-- compile.f
 |   +-- scripts/
 |
 +-- results/
 |
-+-- docs/
++-- doc/
 ```
 
 The reference model is kept in a separate directory to facilitate its future replacement with a C-based implementation.
