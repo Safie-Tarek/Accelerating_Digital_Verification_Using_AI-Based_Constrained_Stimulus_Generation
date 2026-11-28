@@ -51,6 +51,10 @@ ent_coef: 0.01            # weight of the entropy bonus (keeps the policy from s
 gae_lambda: 0.95          # GAE lambda (1.0 = plain discounted return)
 a2c_rollout_tests: 4      # whole tests (each ends with END_TEST) per update
 a2c_normalize_adv: true   # normalize advantages (only in rollouts of 8 or more transitions)
+curriculum_campaigns: 0   # idea F, curriculum masking (A2C only): the first this many training campaigns forbid
+                          #   curriculum_blocks (masked in acting and learning, also in their validation), then
+                          #   they are allowed again. 0 = off. Works: 3000 of 5000 (1000 was too short)
+curriculum_blocks: [BASELINE, RAND50]   # the blocks forbidden during the first phase
 
 # real Questa (fifo_rl/launchers/questa_launcher.py)
 questa_bin: ""            # folder of vsim/vcover/vlib/vlog; "" = on PATH

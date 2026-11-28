@@ -9,6 +9,8 @@ Run from the fifo_rl/ folder:
     python -m scripts.run_campaign eval --agent random                              # baseline
     python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launcher questa --eval-campaigns 3
     python -m scripts.run_campaign train --resume runs/campaign/train_ddqn_seed0/best.pt --seed 10   # go on training
+    python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --curriculum-campaigns 1000
+        # idea F: BASELINE and RAND50 forbidden for the first 1000 training campaigns, then allowed again
 
 One test = one simulation of a plan of blocks; one campaign = up to campaign_budget tests = one
 episode. Seeds: training campaigns use base seed `seed`, the validation inside `train` uses
@@ -35,6 +37,9 @@ Writes into --out (default runs/campaign/<mode>_<agent>_seed<seed>/, git-ignored
     eval.csv          (train) one row per evaluation
     last.pt, best.pt  (train) checkpoints; best = see score(): fewest expected tests (a campaign
                       that does not close counts as the full budget), then fewest cycles
+    best_phase1.pt    (train with curriculum_campaigns) the best checkpoint of the first phase, with
+    summary_phase1.json   curriculum_blocks still forbidden; best.pt / summary.json then restart, so
+                      they only ever hold an agent that may use every block (see train())
 With --launcher questa every test keeps its folder (plan.txt, sim.log, coverage.txt) under
 <questa_work_dir>/tests/<out name>/.
 """
@@ -247,6 +252,19 @@ def new_agent(agent_cls, cfg, state_size, n_actions):
     return make_agent(agent_cls, cfg, state_size, n_actions)
 
 
+def curriculum_ids(cfg):
+    """Input: the config. Output: the block ids forbidden in the first phase, () when curriculum is off.
+    Logic:  curriculum_campaigns > 0 turns it on; every name in curriculum_blocks must be a block
+            (END_TEST cannot be forbidden)."""
+    if not cfg.get("curriculum_campaigns"):
+        return ()
+    names = cfg.get("curriculum_blocks") or []
+    bad = [n for n in names if n not in ACTION_INDEX or n == "END_TEST"]
+    if bad or not names:
+        raise SystemExit(f"curriculum_blocks must name blocks to forbid (not END_TEST), got {names}")
+    return tuple(ACTION_INDEX[n] for n in names)
+
+
 def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, explicit=()):
     """Train on campaigns; greedy validation every eval_every campaigns.
 
@@ -256,6 +274,11 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
     Output: dict with the best summary, the number of agent steps and the eval rows.
     Logic:  a resumed agent is validated once before the first training campaign (campaign 0), so
             best.pt never gets an agent that scores lower than the one loaded.
+            Curriculum (idea F, A2C only; curriculum_campaigns > 0): curriculum_blocks are forbidden
+            for the first curriculum_campaigns campaigns (their validations too), then allowed. At
+            the switch best.pt / summary.json are kept as best_phase1.pt / summary_phase1.json and
+            the best score restarts: the final best.pt is chosen only among agents that may use
+            every block, so it never is a checkpoint that was not allowed to play BASELINE.
     """
     out = Path(out)
     if resume is not None and Path(resume).resolve().parent == out.resolve():
@@ -270,6 +293,11 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
         agent = resume_agent(resume, cfg, runner.state_size, runner.n_actions, explicit)
         cfg = {**cfg, **{k: agent.cfg[k] for k in RESUMABLE_KEYS + FIXED_KEYS}}  # config.yaml = what is used
         resumed = {"resumed_from": str(resume), "resumed_at_step": agent.steps}
+    phase1 = curriculum_ids(cfg)
+    if phase1:
+        if not hasattr(agent, "set_forbidden"):
+            raise SystemExit("curriculum_campaigns needs --agent a2c (only A2C can mask blocks)")
+        agent.set_forbidden(phase1)
     save_config(cfg, out / "config.yaml")
     best, best_summary, eval_rows = None, None, []
     randoms = tuple(cfg["random_blocks"] or ())
@@ -314,6 +342,14 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
         if resume is not None:
             validate(0)  # the score a resumed run has to beat
         for campaign in range(cfg["n_campaigns"]):
+            if phase1 and campaign == cfg["curriculum_campaigns"]:
+                agent.set_forbidden(())       # phase 2: every block allowed again
+                for name, keep in (("best.pt", "best_phase1.pt"), ("summary.json", "summary_phase1.json")):
+                    if (out / name).exists():
+                        (out / name).replace(out / keep)
+                best, best_summary = None, None
+                if verbose:
+                    print(f"campaign {campaign:5d}  curriculum over: {', '.join(cfg['curriculum_blocks'])} allowed again")
             runner.run_campaign(agent, train=True, train_freq=cfg["train_freq"], on_test=lambda s, tr, ls: (
                 tests_writer.writerow(row_for_test("train", agent.name, s, agent.epsilon, ls,
                                                    getattr(agent, "last_stats", None) if ls else None,

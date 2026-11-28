@@ -15,6 +15,12 @@ without asking the agent. The mask allows only END_TEST in such a state, so pi(E
 log pi = 0: the actor is never pushed by a choice it did not make. No other rule is masked (reading
 an empty FIFO is exactly what underflow needs), the same freedom the DQN has.
 
+Forbidden blocks (idea F, curriculum): set_forbidden(ids) masks those blocks in every state, in
+acting AND in learning (probability exactly 0, no gradient through their scores). scripts/
+run_campaign.py forbids curriculum_blocks (BASELINE, RAND50) for the first curriculum_campaigns
+training campaigns, then calls set_forbidden(()) so they are allowed again. The forbidden set is
+saved in the checkpoint, so a checkpoint is always played with the mask it was trained with.
+
 When it learns: CampaignRunner simulates a whole test first, then calls observe() + learn() for
 every block of it. learn() waits until the rollout holds a2c_rollout_tests whole tests (each ends
 with END_TEST) or the campaign ended, so an update never falls in the middle of a test: every
@@ -48,18 +54,22 @@ MASKED_LOGIT = -1e9        # score given to an illegal block: its probability be
 MIN_NORMALIZE = 8          # advantages are normalized only in rollouts of at least this many transitions
 
 
-def legal_mask(states, n_actions, end_action=END_TEST_ID):
+def legal_mask(states, n_actions, end_action=END_TEST_ID, forbidden=()):
     """Which blocks may be chosen in each state.
 
     Input:  states, an array (B, state_dim) or one state (state_dim,); n_actions (9);
-            end_action, the id of END_TEST (8).
+            end_action, the id of END_TEST (8); forbidden, block ids masked in every state.
     Output: a bool array (B, n_actions) or (n_actions,): True = allowed.
-    Logic:  every block is allowed, except in a full-plan state (position slot = 1.0), where
-            only END_TEST is.
+    Logic:  every block is allowed except the forbidden ones; in a full-plan state (position
+            slot = 1.0) only END_TEST is. END_TEST can never be forbidden (a plan must end).
     """
+    forbidden = list(forbidden)
+    if end_action in forbidden:
+        raise ValueError("END_TEST cannot be forbidden: every plan has to end")
     states = np.asarray(states, dtype=np.float32)
     full = states[..., POSITION_SLOT] >= FULL_PLAN
     mask = np.ones(states.shape[:-1] + (n_actions,), dtype=bool)
+    mask[..., forbidden] = False
     mask[full] = False
     mask[full, end_action] = True
     return mask
@@ -90,6 +100,17 @@ class A2CAgent:
         self.steps = 0      # transitions seen by observe()
         self.updates = 0    # updates done by learn()
         self.last_stats = {}
+        self.forbidden = ()  # block ids masked in every state (idea F); () = none
+
+    def set_forbidden(self, ids):
+        """Input: block ids to mask in every state from now on (() = allow everything again).
+        Output: nothing. Logic: checks the ids (END_TEST may not be forbidden), keeps them sorted."""
+        ids = tuple(sorted({int(i) for i in ids}))
+        if any(not 0 <= i < self.n_actions for i in ids):
+            raise ValueError(f"forbidden block ids must be 0..{self.n_actions - 1}, got {ids}")
+        if END_TEST_ID in ids:
+            raise ValueError("END_TEST cannot be forbidden: every plan has to end")
+        self.forbidden = ids
 
     @property
     def name(self):
@@ -108,7 +129,7 @@ class A2CAgent:
         Input:  states, a float tensor (B, state_dim).
         Output: a tensor (B, n_actions); keeps gradients (learn() needs them in step 3).
         """
-        mask = torch.as_tensor(legal_mask(states.detach().numpy(), self.n_actions))
+        mask = torch.as_tensor(legal_mask(states.detach().numpy(), self.n_actions, forbidden=self.forbidden))
         return self.actor(states).masked_fill(~mask, MASKED_LOGIT)
 
     def probabilities(self, states):
@@ -218,7 +239,7 @@ class A2CAgent:
         Input:  path of the .pt file.
         Output: nothing.
         Logic:  one dict with everything needed to rebuild the agent without the config file:
-                cfg, sizes, seed, both counters, both networks and the optimizer state (Adam's
+                cfg, sizes, seed, both counters, the forbidden blocks, both networks and the optimizer state (Adam's
                 momentum, so a loaded agent keeps learning exactly where it stopped). The rollout
                 is not saved: after every update it is empty, and a loaded agent starts a new one.
         """
@@ -230,6 +251,7 @@ class A2CAgent:
             "seed": self.seed,
             "steps": self.steps,
             "updates": self.updates,
+            "forbidden": list(self.forbidden),
             "actor": self.actor.state_dict(),
             "critic": self.critic.state_dict(),
             "optimizer": self.optimizer.state_dict(),
@@ -254,4 +276,5 @@ class A2CAgent:
         agent.optimizer.load_state_dict(data["optimizer"])
         agent.steps = data["steps"]
         agent.updates = data["updates"]
+        agent.set_forbidden(data.get("forbidden", ()))   # checkpoints from before idea F: none
         return agent

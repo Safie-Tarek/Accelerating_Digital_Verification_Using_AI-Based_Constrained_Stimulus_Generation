@@ -102,6 +102,21 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launche
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --random-block-cost 0.5
 ```
 
+**Curriculum masking (idea F, A2C only)** (`curriculum_campaigns`, `curriculum_blocks` in `configs/default.yaml`).
+- For the first `curriculum_campaigns` training campaigns, the blocks in `curriculum_blocks` (default `BASELINE`, `RAND50`) are forbidden. They are masked in acting and in learning, with A2C's legality mask (`A2CAgent.set_forbidden`), and in that phase's validations too.
+- After that they are allowed again. The agent first learns directed plans, then decides by itself whether random traffic still helps.
+- At the switch, the first phase's best checkpoint is kept as `best_phase1.pt` / `summary_phase1.json`, and the best score restarts. So `best.pt` is always an agent that may use every block.
+- The forbidden blocks are saved in each checkpoint, so `eval` plays a checkpoint with the mask it was trained with.
+- `curriculum_campaigns` ≥ `n_campaigns` keeps the blocks forbidden all the way (Jana's trial 2, `../docs/trial_a2c_without_baseline.md` §6).
+- Default 0: off, and training is exactly as before.
+
+```bash
+python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 \
+    --n-campaigns 5000 --curriculum-campaigns 3000
+```
+
+Phase 1 must last long enough for the directed plan to be found (1,600–2,500 campaigns on the FIFO). With 1,000 the agent fell back to `BASELINE`. Results: `../docs/a2c_curriculum_masking.md`.
+
 **Go on training a saved agent** instead of starting from a new one:
 
 ```bash
