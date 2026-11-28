@@ -115,6 +115,18 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
     --n-campaigns 5000 --curriculum-campaigns 3000
 ```
 
+**Varied start coverage** (`warmup_max_blocks`, `warmup_blocks`, `warmup_phases`).
+- Campaigns of the phases in `warmup_phases` (default training and validation) start after a warm-up of 0 to `warmup_max_blocks` blocks, each drawn at random from `warmup_blocks` (default all 8).
+- The warm-up's bins count as covered. It is not a test: no budget, no reward, no transition, no cycles.
+- The agent then learns from many different starting situations instead of only the empty start. With validation included, `best.pt` is chosen on varied starts too.
+- Add `eval` to `warmup_phases` to test an agent's robustness.
+- Default 0: off, and training is exactly as before. Results: `../docs/a2c_curriculum_masking.md` §7.4.
+
+```bash
+python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 \
+    --n-campaigns 5000 --curriculum-campaigns 3000 --warmup-max-blocks 4
+```
+
 Phase 1 must last long enough for the directed plan to be found (1,600–2,500 campaigns on the FIFO). With 1,000 the agent fell back to `BASELINE`. Results: `../docs/a2c_curriculum_masking.md`.
 
 **Go on training a saved agent** instead of starting from a new one:

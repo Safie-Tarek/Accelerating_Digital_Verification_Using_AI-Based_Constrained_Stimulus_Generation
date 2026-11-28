@@ -79,6 +79,22 @@ class CampaignStore:
         self.tests_done += 1
         return self.n_covered
 
+    def preload(self, hits):
+        """Start the campaign from some coverage already there (the warm-up).
+
+        Input:  hits, bool[64] covered before the agent's first test.
+        Output: number of bins covered after it.
+        Logic:  only before the first test; ORs the bins in but is NOT a test: tests_done, tests_left
+                and the history do not change, so "tests used" still counts only the agent's tests.
+        """
+        if self.tests_done or self.history:
+            raise ValueError("preload only at the start of a campaign, before the first test")
+        hits = np.asarray(hits, dtype=bool)
+        if hits.shape != (self.n_bins,):
+            raise ValueError(f"hits must have shape ({self.n_bins},), got {hits.shape}")
+        self._covered |= hits
+        return self.n_covered
+
     def record(self, summary):
         """Input: a TestSummary. Output: nothing. Logic: keep it in the history (logs, plots)."""
         self.history.append(summary)

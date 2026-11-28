@@ -10,6 +10,8 @@ Run from the fifo_rl/ folder:
     python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launcher questa --eval-campaigns 3
     python -m scripts.run_campaign train --resume runs/campaign/train_ddqn_seed0/best.pt --seed 10   # go on training
     python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --curriculum-campaigns 1000
+    python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --warmup-max-blocks 4
+        # varied start coverage: training and validation campaigns start after 0-4 random blocks
         # idea F: BASELINE and RAND50 forbidden for the first 1000 training campaigns, then allowed again
 
 One test = one simulation of a plan of blocks; one campaign = up to campaign_budget tests = one
@@ -112,8 +114,22 @@ def make_launcher(kind, cfg):
     return launcher
 
 
-def make_runner(cfg, launcher, name, seed_offset):
-    """Input: config, launcher, a folder name, the seed offset of this phase. Output: a CampaignRunner.
+PHASES = ("train", "validation", "eval")
+
+
+def warmup_phases(cfg):
+    """Input: the config. Output: the phases whose campaigns start after a warm-up (warmup_phases)."""
+    phases = tuple(cfg.get("warmup_phases") or ())
+    bad = [p for p in phases if p not in PHASES]
+    if bad:
+        raise SystemExit(f"warmup_phases must be among {PHASES}, got {list(phases)}")
+    return phases
+
+
+def make_runner(cfg, launcher, name, seed_offset, phase="eval"):
+    """Input: config, launcher, a folder name, the seed offset of this phase, the phase ("train",
+           "validation" or "eval": its campaigns start after a warm-up if it is in warmup_phases).
+    Output: a CampaignRunner.
 
     Logic: the fake FIFO reuses one folder per phase; Questa keeps one folder per test, inside its
            work dir (vsim runs there and gets relative paths).
@@ -122,7 +138,8 @@ def make_runner(cfg, launcher, name, seed_offset):
         run_root, keep = launcher.work_dir / "tests" / name, True
     else:
         run_root, keep = Path("runs/campaign/sims") / name, False
-    config = RunConfig.from_cfg(cfg, base_seed=cfg["seed"] + seed_offset, run_root=run_root, keep_runs=keep)
+    config = RunConfig.from_cfg(cfg, warmup=phase in warmup_phases(cfg), base_seed=cfg["seed"] + seed_offset,
+                                run_root=run_root, keep_runs=keep)
     return CampaignRunner(config, launcher)
 
 
@@ -178,6 +195,7 @@ def summarize(results, budget=None, random_names=()):
         "wall_time_per_campaign_s": _stats([r.wall_time for r in results]),
         "action_counts": {spec.name: counts.get(spec.name, 0) for spec in ACTIONS},
         "random_block_share": random_share(counts, random_names),
+        "start_bins": _stats([getattr(r, "start_bins", 0) for r in results]),   # warm-up coverage
     }
 
 
@@ -297,7 +315,7 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
         raise SystemExit(f"--out {out} holds the checkpoint being resumed; choose a new folder")
     out.mkdir(parents=True, exist_ok=True)
     launcher = make_launcher(launcher_kind, cfg)
-    runner = make_runner(cfg, launcher, f"{out.name}_train", 0)
+    runner = make_runner(cfg, launcher, f"{out.name}_train", 0, phase="train")
     if resume is None:
         agent = new_agent(agent_cls, cfg, runner.state_size, runner.n_actions)
         resumed = {}
@@ -322,7 +340,7 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
         def validate(campaign):
             """Input: campaigns trained so far. Output: nothing; validates, saves, logs one eval row."""
             nonlocal best, best_summary
-            val_runner = make_runner(cfg, launcher, f"{out.name}_val", VALIDATION_SEED_OFFSET)
+            val_runner = make_runner(cfg, launcher, f"{out.name}_val", VALIDATION_SEED_OFFSET, phase="validation")
             summary = summarize(play(val_runner, GreedyWrapper(agent), cfg["eval_campaigns"],
                                      tests_writer, "validation", agent.name, randoms),
                                 cfg["campaign_budget"], randoms)
@@ -380,7 +398,7 @@ def evaluate(cfg, out, agent, launcher_kind="fake"):
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     save_config(cfg, out / "config.yaml")
-    runner = make_runner(cfg, make_launcher(launcher_kind, cfg), out.name, EVAL_SEED_OFFSET)
+    runner = make_runner(cfg, make_launcher(launcher_kind, cfg), out.name, EVAL_SEED_OFFSET, phase="eval")
     with open(out / "tests.csv", "w", newline="") as f_tests:
         writer = csv.DictWriter(f_tests, fieldnames=TEST_FIELDS)
         writer.writeheader()

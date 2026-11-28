@@ -151,6 +151,95 @@ On the fake FIFO (300 campaigns × 3 seeds), one long CRV test closes in a singl
   - None of the hand-made mixes beats CRV on tests; they only trade tests for cycles. F ends slightly ahead of CRV on both (1.71 / 293 against 1.76 / 319).
 - **Not shown:** that F uses random blocks *sparingly* when a little random is enough. That would need a bin that `BASELINE` reaches easily, or longer plans.
 
+### 7.3 Does F adapt to the coverage it starts with?
+
+**Set-up:**
+- Every evaluation campaign starts after a warm-up of k blocks. The warm-up is simulated like a test but not counted.
+- 300 unseen fake campaigns × 3 seeds, with the same warm-ups for every agent. F3000 `best.pt` is played greedily.
+- **Blind F** replays F's own empty-start plan in every test, whatever has already been covered.
+
+| Start | Start bins | F: closed / expected tests / cycles | Blind F | CRV (`BASELINE` ×10) | F: distinct first plans per seed |
+|---|---|---|---|---|---|
+| empty | 0 | 100% / 1.01 / 78 | 100% / 1.01 / 78 | 100% / 1.76 / 319 | 1 |
+| 1 × `BASELINE` | 47.8 | **23% / 23.8 / 1436** | 100% / 1.01 / 78 | 100% / 1.72 / 311 | 61 |
+| 2 × `BASELINE` | 54.2 | **22% / 24.1 / 1426** | 100% / 1.01 / 77 | 100% / 1.62 / 294 | 67 |
+| 3 × `BASELINE` | 57.1 | **24% / 23.3 / 1370** | 100% / 1.00 / 77 | 100% / 1.55 / 281 | 50 |
+| 2 × `RAND50` | 48.1 | **21% / 24.3 / 1472** | 100% / 1.01 / 78 | 100% / 1.68 / 304 | 23 |
+| 1 × `WRITE` | 35.0 | **67% / 11.0 / 514** | 100% / 1.01 / 78 | 100% / 1.76 / 319 | 1 |
+
+- **F does react to the coverage, but badly.** From partial coverage it plays dozens of different plans, and they close only 21–24% of campaigns (67% after a `WRITE` warm-up). Replaying its own fixed plan blindly would close 100% in one test.
+- **Why:** F was trained only on campaigns that start empty, and it closes them in one test. So it almost never saw "some bins already covered" at the start of a test. Those states are new to it, and its policy there is untrained. It's the same weakness as Jana's trial 2, seed 1, campaign 241.
+- **For the report:** F learned one fixed plan for one starting situation. It is **not** a strategy that adapts to existing coverage, and it is brittle when the start changes. That matters for real use, where a regression already has coverage before the agent starts.
+- **Possible fix:** train F with warm-ups too (idea B: 0–2 CRV blocks before each training campaign), so that partial-coverage states are part of training.
+
+**The same check on the agents before F** (closed / expected tests):
+- **Jana's set-up** (`BASELINE` + `RAND50` forbidden for all 3,000 campaigns). Her checkpoints are on her PC, so this uses F3000's `best_phase1.pt`, trained the same way.
+- **The old A2C** (all blocks from the start, cost 0).
+
+| Start | F | Jana's set-up | Jana's set-up, blind replay | Old A2C (`BASELINE` ×10) |
+|---|---|---|---|---|
+| empty | 100% / 1.01 | 99.3% / 1.20 | 100% / 1.01 | 100% / 1.76 |
+| 1 × `BASELINE` | 23% / 23.8 | **55% / 15.6** | 100% / 1.01 | 100% / 1.72 |
+| 2 × `BASELINE` | 22% / 24.1 | **58% / 14.6** | 100% / 1.01 | 100% / 1.62 |
+| 3 × `BASELINE` | 24% / 23.3 | **56% / 15.5** | 100% / 1.00 | 100% / 1.55 |
+| 2 × `RAND50` | 21% / 24.3 | **64% / 14.6** | 100% / 1.01 | 100% / 1.68 |
+| 1 × `WRITE` | 67% / 11.0 | **66% / 11.8** | 100% / 1.01 | 100% / 1.76 |
+
+- **Jana's agent is brittle too.** From partial coverage it closes only 55–66% of campaigns. That's less badly than F (21–67%), but far below replaying its own plan blindly (100%).
+- **So this weakness is not caused by the curriculum.** It comes from training only from empty coverage with directed plans that close in one test.
+- **The old A2C is robust (100% everywhere), but only because it ignores the coverage:** it plays `BASELINE` ×10 in every state, exactly like CRV.
+- So no agent so far both learns a good directed plan **and** uses the coverage it is given well.
+
+### 7.4 Training on varied starts (F + B)
+
+**Set-up:**
+- As F3000 (curriculum 3,000 of 5,000, 3 seeds), plus `--warmup-max-blocks 4`.
+- Every training **and validation** campaign starts after a warm-up of 0–4 blocks, each drawn at random from all 8 blocks. The warm-up is not a test: no budget, no reward, no cycles. So `best.pt` is chosen on varied starts.
+- Two checkpoints are tested:
+  - "F + varied starts": `best.pt`, every block allowed.
+  - "Varied, random forbidden": `best_phase1.pt`, the end of phase 1, so directed blocks only.
+- Each test start below is a warm-up made from a different random key than training's, so these exact starts were never seen. The last two rows are kinds of start that training never had at all.
+
+Cells: closed / expected tests / cycles per campaign, 300 unseen campaigns × 3 seeds.
+
+| Start | Start bins | F | Blind F | F + varied starts | Varied, random forbidden | Its blind replay | CRV |
+|---|---|---|---|---|---|---|---|
+| empty | 0 | 100% / 1.01 / 78 | 100% / 1.01 / 78 | 100% / 1.71 / 297 | 100% / 1.67 / 124 | 33% / 20.3 | 100% / 1.76 / 319 |
+| 1 × `BASELINE` | 48.1 | 21% / 24.4 | 100% / 1.01 / 78 | 100% / 1.66 / 289 | 95% / 3.28 / 226 | 34% | 100% / 1.70 / 308 |
+| 2 × `BASELINE` | 54.4 | 21% / 24.5 | 100% / 1.01 / 77 | 100% / 1.53 / 265 | 97% / 2.62 / 176 | 40% | 100% / 1.59 / 288 |
+| 3 × `BASELINE` | 56.9 | 25% / 22.9 | 100% / 1.00 / 77 | 100% / 1.47 / 255 | 98% / 2.05 / 139 | 44% | 100% / 1.53 / 277 |
+| 2 × `RAND50` | 48.2 | 20% / 24.7 | 100% / 1.01 / 78 | 100% / 1.62 / 279 | 100% / 1.97 / 162 | 33% | 100% / 1.69 / 306 |
+| 1 × `WRITE` | 35.0 | 67% / 11.0 | 100% / 1.01 / 78 | 100% / 1.72 / 305 | 100% / 2.00 / 148 | 33% | 100% / 1.76 / 319 |
+| mix of 0–4 blocks (like training) | 33.4 | 48% / 16.4 | 100% / 1.01 / 78 | 100% / 1.64 / 285 | 99% / 2.20 / 159 | 35% | 100% / 1.71 / 310 |
+| **mix of 6–8 blocks (longer than training)** | 55.1 | 28% / 22.3 | 100% / 1.00 / 77 | 100% / 1.52 / 264 | 99% / 1.89 / 128 | 40% | 100% / 1.60 / 289 |
+| **mix of 1–4 directed blocks only** | 35.1 | 45% / 17.5 | 100% / 1.01 / 78 | 100% / 1.68 / 294 | 100% / 1.91 / 150 | 33% | 100% / 1.71 / 310 |
+
+**Real Questa, from empty (10 campaigns × 3 seeds):**
+- F + varied starts: 30/30 closed, 1.80 runs, 314 cycles.
+- Varied, random forbidden: 30/30 closed, 1.67 runs, 124 cycles (seed 2: 1.0 run).
+- F3000: 1.0 run, 77 cycles.
+- The fake FIFO numbers match.
+
+**What it shows:**
+1. **Varied starts fix the brittleness.** Both new agents close 95–100% of campaigns from every start, including the two kinds of start training never had. F closes 20–67%.
+2. **The robust directed agent really uses the coverage.**
+   - "Varied, random forbidden" closes 95–100%, while replaying its own empty-start plan closes only 33–44%. So it changes its plans with the state, and the changes work.
+   - It needs about 2× fewer cycles than CRV (124–226 against 277–319), but more tests (1.7–3.3 against 1.5–1.8).
+3. **F + varied starts falls back to `BASELINE`.**
+   - With varied starts, phase 1 learned more slowly: after 3,000 campaigns only seed 2 had the 1-test plan; seeds 0 and 1 needed 2 tests.
+   - So after the switch `BASELINE` won (90% of blocks). That gives a robust agent, slightly ahead of CRV everywhere (about −0.05 tests, −20 cycles), but not a directed one. It's the same failure as F1000: phase 1 was too short.
+4. **The honest surprise: blind F is the best on every row** (100%, 1 test, 77 cycles). F's fixed 10-block plan covers all 64 bins from any start. So on the FIFO, adapting to the start coverage is not needed to be optimal. The FIFO is too small to reward a real strategy, and a richer coverage model or iDMA is needed to show one.
+
+**No learned agent is best on everything yet:**
+
+| Agent | Robust to the start | Tests | Cycles |
+|---|---|---|---|
+| F | no (20–67%) | best from empty (1.0) | best from empty (77) |
+| F + varied starts | yes | ≈ CRV (−3%) | ≈ CRV (−8%) |
+| Varied, random forbidden | yes (95–100%) | worse than CRV (1.7–3.3) | about 2× better than CRV |
+
+**Next, if wanted:** a longer phase 1 with varied starts (e.g. 6,000 campaigns), so that the directed plan is found from every start before random blocks are allowed. That aims for robust and 1 test together.
+
 ## 8. How to reproduce
 
 ```bash

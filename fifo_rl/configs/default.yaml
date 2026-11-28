@@ -38,6 +38,11 @@ random_block_cost: 0.0    # bins charged each time the agent picks one of random
 random_blocks: [BASELINE, RAND50]   # the constrained-random blocks: counted in the logs, and pay random_block_cost
 reward_mode: test         # test = step 1 (one report per test, reward on END_TEST); action = step 2
                           #   (one act_<idx> instance per block, each block rewarded for its first hits)
+warmup_max_blocks: 0      # varied start coverage: campaigns of the warmup_phases start after a warm-up of
+                          #   0..this many blocks drawn from warmup_blocks; its bins count as covered (not a
+                          #   test: no budget, no reward, no cycles). 0 = off. Tried: 4
+warmup_blocks: [RESET, IDLE, WRITE, READ, WRITE_READ, RAND50, RESET_TRAFFIC, BASELINE]   # drawn uniformly
+warmup_phases: [train, validation]   # where the warm-up applies (eval: only for robustness checks)
 n_campaigns: 3000         # training campaigns
 eval_campaigns: 50        # greedy campaigns per evaluation
 

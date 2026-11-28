@@ -17,6 +17,14 @@ One test (run_one_test):
        state of the next test, encoded after step 6)
 When training, every transition goes to agent.observe() and agent.learn() runs every train_freq
 transitions - the same calls scripts/train.py makes, so DQNAgent needs no change.
+
+Varied start coverage (warmup_max_blocks > 0): reset() first simulates a warm-up test of 0 to
+warmup_max_blocks blocks, each drawn at random from warmup_blocks, and the campaign starts with its
+bins already covered. The warm-up is not a test: it uses none of the budget, gives no reward and no
+transition, and its cycles are not counted. It puts the agent in many different situations ("these
+bins are already done, what now?") instead of always the empty start, so it learns to use the
+coverage it is given. scripts/run_campaign.py turns it on per phase (warmup_phases). A warm-up that
+would cover all 64 bins is dropped (that campaign starts empty).
 """
 
 from dataclasses import dataclass, field
@@ -28,13 +36,26 @@ from fifo_rl.campaign.campaign_store import CampaignStore, TestSummary
 from fifo_rl.campaign.reward_attributor import ActionRewardAttributor, RewardAttributor
 from fifo_rl.campaign.trajectory_builder import TrajectoryBuilder
 from fifo_rl.launchers.base import SimulationError
-from fifo_rl.plan.actions import ACTION_INDEX, N_ACTIONS
+from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, N_ACTIONS
 from fifo_rl.plan.plan_builder import PlanBuilder
 from fifo_rl.plan.plan_file import TextPlanWriter
 from fifo_rl.plan.state_encoder import StateEncoder
+from fifo_rl.plan.stimulus_plan import StimulusPlan
 from fifo_rl.questa.report_parser import hits_per_action, hits_vector
 from fifo_rl.questa.result_parser import ResultParser
 from fifo_rl.reward import RewardConfig
+
+WARMUP_SEED_KEY = 1_000_003   # warm-up draws come from (base_seed, campaign, this): never a test number
+
+
+def warmup_block_ids(cfg):
+    """Input: the config. Output: the block ids a warm-up draws from (warmup_blocks).
+    Logic:  every name must be a block (not END_TEST); an empty list is an error when warm-ups are on."""
+    names = cfg.get("warmup_blocks") or []
+    bad = [n for n in names if n not in ACTION_INDEX or n == "END_TEST"]
+    if bad or (cfg.get("warmup_max_blocks", 0) and not names):
+        raise ValueError(f"warmup_blocks must name blocks (not END_TEST), got {names}")
+    return tuple(ACTION_INDEX[n] for n in names)
 
 
 def random_block_costs(cfg):
@@ -61,15 +82,20 @@ class RunConfig:
     keep_runs: bool = False            # True: one folder per test; False: one folder reused
     stop_on_failure: bool = True       # a failed test (UVM error, assertion) stops the campaign
     reward_mode: str = "test"          # "test" (step 1) or "action" (step 2, needs act_<idx> in the report)
+    warmup_max_blocks: int = 0         # warm-up of 0..this many blocks before each campaign (0 = off)
+    warmup_blocks: tuple = ()          # block ids the warm-up draws from
 
     @classmethod
-    def from_cfg(cls, cfg, **overrides):
-        """Input: the config dict (configs/default.yaml keys) and explicit overrides.
+    def from_cfg(cls, cfg, warmup=False, **overrides):
+        """Input: the config dict (configs/default.yaml keys); warmup, True for a phase that starts
+               its campaigns after a warm-up (scripts/run_campaign.py: warmup_phases); overrides.
         Output: a RunConfig.
         """
         values = dict(campaign_budget=cfg["campaign_budget"], plan_max_len=cfg["plan_max_len"],
                       n_history=cfg["plan_history"], cycle_cost=cfg["cycle_cost"], base_seed=cfg["seed"],
-                      reward_mode=cfg.get("reward_mode", "test"), block_costs=random_block_costs(cfg))
+                      reward_mode=cfg.get("reward_mode", "test"), block_costs=random_block_costs(cfg),
+                      warmup_max_blocks=int(cfg.get("warmup_max_blocks", 0)) if warmup else 0,
+                      warmup_blocks=warmup_block_ids(cfg))
         values.update(overrides)
         return cls(**values)
 
@@ -87,6 +113,8 @@ class CampaignResult:
     tests: list            # TestSummary per test
     closed: bool           # 64/64 reached within the budget
     losses: list           # learn() losses (training only; None entries dropped)
+    warmup: tuple = ()     # block ids of the warm-up before the first test (() = none)
+    start_bins: int = 0    # bins the campaign started with (covered by the warm-up)
 
     @property
     def tests_used(self):
@@ -124,10 +152,15 @@ class CampaignRunner:
         attributors = {"test": RewardAttributor, "action": ActionRewardAttributor}
         if config.reward_mode not in attributors:
             raise ValueError(f"reward_mode must be 'test' or 'action', got {config.reward_mode!r}")
+        if config.warmup_max_blocks < 0:
+            raise ValueError(f"warmup_max_blocks must be >= 0, got {config.warmup_max_blocks}")
+        if config.warmup_max_blocks and not config.warmup_blocks:
+            raise ValueError("warmup_max_blocks > 0 needs warmup_blocks to draw from")
         self.attributor = attributors[config.reward_mode](reward, config.cycle_cost, config.block_costs)
         self.traj_builder = TrajectoryBuilder()
         self.store = CampaignStore(config.campaign_budget)
         self.campaign = -1
+        self.warmup = ((), 0)   # (block ids, bins it left covered) of the current campaign
 
     @property
     def state_size(self):
@@ -140,10 +173,62 @@ class CampaignRunner:
         return N_ACTIONS
 
     def reset(self):
-        """Start the next campaign. Input: nothing. Output: its first state."""
+        """Start the next campaign. Input: nothing. Output: its first state.
+        Logic: empty coverage, then the warm-up when it is on (see the module doc)."""
         self.campaign += 1
         self.store.reset()
+        self.warmup = self._warm_up()
         return self.encoder.encode(self.store)
+
+    def _warm_up(self):
+        """Input: nothing. Output: (warm-up block ids, bins it left covered); ((), 0) when off or empty.
+        Logic:  one generator from (base_seed, campaign, WARMUP_SEED_KEY) draws the number of blocks
+                (0..warmup_max_blocks), each block (uniform over warmup_blocks) and the simulation seed,
+                so the same seed replays the same warm-ups; the hits go in with preload() (not a test)."""
+        if self.config.warmup_max_blocks == 0:
+            return ((), 0)
+        rng = np.random.default_rng(np.random.SeedSequence([self.config.base_seed, self.campaign, WARMUP_SEED_KEY]))
+        n_blocks = int(rng.integers(0, self.config.warmup_max_blocks + 1))
+        blocks = tuple(int(b) for b in rng.choice(self.config.warmup_blocks, size=n_blocks))
+        seed = int(rng.integers(0, 2**32))
+        if not blocks:
+            return ((), 0)
+        name = f"c{self.campaign:05d}_warmup" if self.config.keep_runs else "warmup"
+        hits = self.simulate_blocks(blocks, seed, name)
+        if hits.all():
+            return (blocks, 0)   # nothing left to play: start from empty instead
+        return (blocks, self.store.preload(hits))
+
+    def simulate_blocks(self, block_ids, seed, name, plan_id=0):
+        """Simulate one plan nobody chose (a warm-up): the given blocks, then END_TEST.
+
+        Input:  block_ids (at least one); seed, the simulation seed; name, its folder under run_root;
+                plan_id, written in the plan file.
+        Output: bool[64], the bins the test hit.
+        Logic:  the same checks as a real test (passed, cycles as planned); the campaign is not touched.
+        """
+        plan = StimulusPlan(plan_id, seed, len(block_ids))
+        state = np.zeros(self.state_size, dtype=np.float32)
+        for b in block_ids:
+            plan.add(b, state)
+        plan.add(END_TEST_ID, state, forced=True)
+        _, _, report_text = self._simulate(plan, Path(self.config.run_root) / name, what=f"warm-up {name}")
+        return hits_vector(report_text)
+
+    def _simulate(self, plan, run_dir, what):
+        """Input: a closed plan, its folder, what to call it in errors.
+        Output: (RunOutput, RunResult, coverage report text).
+        Logic:  write the plan file, launch, refuse a failed test (stop_on_failure) or a cycle count
+                that differs from the plan."""
+        plan_file = self.writer.write(plan, run_dir / "plan.txt")
+        output = self.launcher.launch(plan_file, plan.seed, run_dir)
+        result = self.result_parser.parse(output.result_file, output.log_file)
+        if not result.passed and self.config.stop_on_failure:
+            raise SimulationError(f"{what} failed ({result}); see {run_dir}")
+        if result.cycles is not None and result.cycles != plan.sim_cycles():
+            raise SimulationError(f"the simulator ran {result.cycles} cycles, the plan has {plan.sim_cycles()}; "
+                                  f"the plan file was not applied as written ({plan_file})")
+        return output, result, Path(output.coverage_report).read_text()
 
     def run_dir(self, test_no):
         """Input: test number. Output: the folder for this test's files."""
@@ -161,17 +246,8 @@ class CampaignRunner:
         test_no = self.store.tests_done
         seed = self.config.seed_for(self.campaign, test_no)
         plan = self.planner.build(agent, self.store, test_no, seed)
-        run_dir = self.run_dir(test_no)
-        plan_file = self.writer.write(plan, run_dir / "plan.txt")
-        output = self.launcher.launch(plan_file, seed, run_dir)
-
-        result = self.result_parser.parse(output.result_file, output.log_file)
-        if not result.passed and self.config.stop_on_failure:
-            raise SimulationError(f"test {test_no} of campaign {self.campaign} failed ({result}); see {run_dir}")
-        if result.cycles is not None and result.cycles != plan.sim_cycles():
-            raise SimulationError(f"the simulator ran {result.cycles} cycles, the plan has {plan.sim_cycles()}; "
-                                  f"the plan file was not applied as written ({plan_file})")
-        report_text = Path(output.coverage_report).read_text()
+        output, result, report_text = self._simulate(plan, self.run_dir(test_no),
+                                                     what=f"test {test_no} of campaign {self.campaign}")
         test_hits = hits_vector(report_text)
         action_hits = hits_per_action(report_text, plan.n_blocks) if self.config.reward_mode == "action" else None
 
@@ -207,4 +283,5 @@ class CampaignRunner:
             losses += test_losses
             if on_test is not None:
                 on_test(summary, transitions, test_losses)
-        return CampaignResult(self.campaign, list(self.store.history), self.store.all_covered(), losses)
+        return CampaignResult(self.campaign, list(self.store.history), self.store.all_covered(), losses,
+                              *self.warmup)
