@@ -144,6 +144,38 @@ def test_curriculum_longer_than_training_keeps_the_blocks_forbidden(tmp_path, mo
     assert not (out / "best_phase1.pt").exists()
 
 
+def test_forbidden_blocks_stay_forbidden_in_both_phases(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    reset_traffic = ACTION_INDEX["RESET_TRAFFIC"]
+    run_campaign.train(small_cfg(curriculum_campaigns=4, forbidden_blocks=["RESET_TRAFFIC"]), out, A2CAgent,
+                       verbose=False)
+    tests = rows(out / "tests.csv")
+    assert not any("RESET_TRAFFIC" in r["actions"] for r in tests)                # never played, train or validation
+    assert sum(int(r["n_random_blocks"]) for r in tests if r["phase"] == "train" and int(r["campaign"]) >= 4) > 0
+    assert A2CAgent.load(out / "best_phase1.pt").forbidden == tuple(sorted(RANDOM_IDS + (reset_traffic,)))
+    assert A2CAgent.load(out / "best.pt").forbidden == (reset_traffic,)
+    assert A2CAgent.load(out / "last.pt").forbidden == (reset_traffic,)
+
+
+def test_forbidden_blocks_without_a_curriculum(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    run_campaign.train(small_cfg(n_campaigns=2, forbidden_blocks=["BASELINE", "RAND50"]), out, A2CAgent, verbose=False)
+    assert all(r["n_random_blocks"] == "0" for r in rows(out / "tests.csv"))
+    assert A2CAgent.load(out / "best.pt").forbidden == tuple(sorted(RANDOM_IDS))
+    assert not (out / "best_phase1.pt").exists()
+
+
+def test_forbidden_blocks_need_a2c_and_real_names(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="a2c"):
+        run_campaign.train(small_cfg(forbidden_blocks=["RESET"]), tmp_path / "stub", StubAgent, verbose=False)
+    with pytest.raises(SystemExit, match="forbidden_blocks"):
+        run_campaign.forbidden_ids(small_cfg(forbidden_blocks=["END_TEST"]))
+    assert run_campaign.forbidden_ids(small_cfg()) == ()
+
+
 def test_curriculum_needs_a2c_and_real_block_names(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match="a2c"):

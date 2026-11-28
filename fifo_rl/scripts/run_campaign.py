@@ -252,17 +252,27 @@ def new_agent(agent_cls, cfg, state_size, n_actions):
     return make_agent(agent_cls, cfg, state_size, n_actions)
 
 
+def block_ids(cfg, key, required=False):
+    """Input: the config, a key holding block names, required (an empty list is an error).
+    Output: the block ids. Logic: every name must be a block; END_TEST cannot be forbidden."""
+    names = cfg.get(key) or []
+    bad = [n for n in names if n not in ACTION_INDEX or n == "END_TEST"]
+    if bad or (required and not names):
+        raise SystemExit(f"{key} must name blocks to forbid (not END_TEST), got {names}")
+    return tuple(ACTION_INDEX[n] for n in names)
+
+
 def curriculum_ids(cfg):
-    """Input: the config. Output: the block ids forbidden in the first phase, () when curriculum is off.
-    Logic:  curriculum_campaigns > 0 turns it on; every name in curriculum_blocks must be a block
-            (END_TEST cannot be forbidden)."""
+    """Input: the config. Output: the block ids forbidden in the first phase only, () when curriculum is off.
+    Logic:  curriculum_campaigns > 0 turns it on; curriculum_blocks must name at least one block."""
     if not cfg.get("curriculum_campaigns"):
         return ()
-    names = cfg.get("curriculum_blocks") or []
-    bad = [n for n in names if n not in ACTION_INDEX or n == "END_TEST"]
-    if bad or not names:
-        raise SystemExit(f"curriculum_blocks must name blocks to forbid (not END_TEST), got {names}")
-    return tuple(ACTION_INDEX[n] for n in names)
+    return block_ids(cfg, "curriculum_blocks", required=True)
+
+
+def forbidden_ids(cfg):
+    """Input: the config. Output: the block ids forbidden during the WHOLE training (forbidden_blocks)."""
+    return block_ids(cfg, "forbidden_blocks")
 
 
 def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, explicit=()):
@@ -279,6 +289,8 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
             the switch best.pt / summary.json are kept as best_phase1.pt / summary_phase1.json and
             the best score restarts: the final best.pt is chosen only among agents that may use
             every block, so it never is a checkpoint that was not allowed to play BASELINE.
+            forbidden_blocks (A2C only) are masked during the whole training, in both phases: for
+            experiments with a smaller block set (e.g. without RESET_TRAFFIC).
     """
     out = Path(out)
     if resume is not None and Path(resume).resolve().parent == out.resolve():
@@ -293,11 +305,11 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
         agent = resume_agent(resume, cfg, runner.state_size, runner.n_actions, explicit)
         cfg = {**cfg, **{k: agent.cfg[k] for k in RESUMABLE_KEYS + FIXED_KEYS}}  # config.yaml = what is used
         resumed = {"resumed_from": str(resume), "resumed_at_step": agent.steps}
-    phase1 = curriculum_ids(cfg)
-    if phase1:
+    phase1, always = curriculum_ids(cfg), forbidden_ids(cfg)
+    if phase1 or always:
         if not hasattr(agent, "set_forbidden"):
-            raise SystemExit("curriculum_campaigns needs --agent a2c (only A2C can mask blocks)")
-        agent.set_forbidden(phase1)
+            raise SystemExit("curriculum_campaigns / forbidden_blocks need --agent a2c (only A2C can mask blocks)")
+        agent.set_forbidden(phase1 + always)
     save_config(cfg, out / "config.yaml")
     best, best_summary, eval_rows = None, None, []
     randoms = tuple(cfg["random_blocks"] or ())
@@ -343,7 +355,7 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
             validate(0)  # the score a resumed run has to beat
         for campaign in range(cfg["n_campaigns"]):
             if phase1 and campaign == cfg["curriculum_campaigns"]:
-                agent.set_forbidden(())       # phase 2: every block allowed again
+                agent.set_forbidden(always)   # phase 2: every block allowed again, except forbidden_blocks
                 for name, keep in (("best.pt", "best_phase1.pt"), ("summary.json", "summary_phase1.json")):
                     if (out / name).exists():
                         (out / name).replace(out / keep)

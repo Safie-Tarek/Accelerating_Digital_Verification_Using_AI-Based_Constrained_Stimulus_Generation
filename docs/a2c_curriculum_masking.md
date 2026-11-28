@@ -107,7 +107,51 @@
 4. **`curriculum_campaigns` needs care.** Its right value depends on how long the masked agent needs to find a closing plan, which is unknown for a new design. Watch the phase-1 validation and switch only after it closes in 1–2 tests.
 5. **Greedy validation still swings** (seed 1), so keep using `best.pt`.
 
-## 7. How to reproduce
+## 7. Follow-up checks
+
+### 7.1 Wall time: F against one long constrained-random run (real Questa)
+
+The same 10 campaigns, agents interleaved after a warm-up campaign, one test per campaign where possible. Reward mode `test` for everyone, so no per-block coverage.
+
+| Agent | Closed in 1 run | Cycles | Wall time per campaign |
+|---|---|---|---|
+| **F3000 (3 seeds)** | **100%** | **77** | **3.1–3.3 s** |
+| CRV, one test of 10 `BASELINE` | 40% | 362 | 6.1 s |
+| CRV, one test of 20 `BASELINE` | 90% | 397 | 3.5 s |
+| CRV, one test of 30 `BASELINE` | 100% | 541 | 3.1 s |
+| CRV, one test of 60 `BASELINE` | 100% | 1081 | 3.0 s |
+| `FIFO_test` (10,200 cycles) | 100% | 10,200 | 3.7 s |
+
+On the fake FIFO (300 campaigns × 3 seeds), one long CRV test closes in a single run only 87% of the time at 20 blocks, 97% at 30 blocks and 100% at 60 blocks. F does it 98.8% of the time with 77 cycles.
+
+- **Wall time is a tie.** About 3 s of every Questa run is start-up, so F's 7–14× fewer cycles don't show up as seconds on this small FIFO.
+- **F wins on cycles and on runs** against CRV split into 10-block plans (1 run against 2, so 3.2 s against 6.1 s).
+- The cycle saving should become a time saving on a design that is slower to simulate per cycle, or with one live Questa session.
+
+### 7.2 The safety net: a bin that only `BASELINE` can reach
+
+**Set-up:**
+- `--forbidden-blocks [RESET_TRAFFIC]` for the whole of training. The bins `cx_empty <1,0,1>`, `<1,1,1>` and `cx_underflow <1,1,1>` need a reset cycle with `wr_en = 1`, so with `RESET_TRAFFIC` gone only `BASELINE` reaches them.
+- Otherwise as F3000: `BASELINE` and `RAND50` forbidden for the first 3,000 of 5,000 campaigns, 3 seeds, 300 fake campaigns per seed.
+
+| Agent | Closed | Final bins | Expected tests | Cycles | Random blocks |
+|---|---|---|---|---|---|
+| Phase 1 = random forbidden for good (`best_phase1.pt`) | **0%** | 54.7 (never above 61) | 30 | 1057 | 0% |
+| **F, `best.pt`** | **100%** | 64 | **1.71** (1.63 / 1.66 / 1.83) | **293** | 88% |
+| F, `last.pt` | 100% | 64 | 1.85 | 313 | 87% |
+| *Reference: CRV (`BASELINE` ×10)* | 100% | 64 | 1.76 | 319 | 100% |
+| *Hand-made: 1 `BASELINE` + 9 directed, then `BASELINE` ×10* | 100% | 64 | 1.84 | 231 | – |
+| *Hand-made: 3 `BASELINE` + 7 directed, then `BASELINE` ×10* | 100% | 64 | 1.91 | 266 | – |
+| *Hand-made: 1 `BASELINE` + 9 directed in every test* | – | – | 3.50 | 276 | – |
+
+- **The safety net works.** Without random blocks the agent can never close (at most 61/64). Within 100 campaigns of `BASELINE` being allowed, all three seeds closed 100% of their validation campaigns.
+- **But it falls back to mostly `BASELINE`.** Plans: seed 0 mixes `BASELINE` with `WRITE` / `READ` (1.63 tests, 256 cycles); seeds 1 and 2 play `BASELINE` ×10.
+- **Here that's a reasonable choice, not a failure to use random "only where needed".**
+  - The 3 missing bins are among the rarest for `BASELINE`: a block hits `<1,1,1>` only about 32% of the time. So closing them needs many `BASELINE` blocks, and a 10-block plan has no room for the 9-block directed part as well.
+  - None of the hand-made mixes beats CRV on tests; they only trade tests for cycles. F ends slightly ahead of CRV on both (1.71 / 293 against 1.76 / 319).
+- **Not shown:** that F uses random blocks *sparingly* when a little random is enough. That would need a bin that `BASELINE` reaches easily, or longer plans.
+
+## 8. How to reproduce
 
 ```bash
 cd fifo_rl

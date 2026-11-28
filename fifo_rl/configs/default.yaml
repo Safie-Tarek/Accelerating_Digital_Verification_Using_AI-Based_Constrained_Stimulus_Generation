@@ -55,6 +55,8 @@ curriculum_campaigns: 0   # idea F, curriculum masking (A2C only): the first thi
                           #   curriculum_blocks (masked in acting and learning, also in their validation), then
                           #   they are allowed again. 0 = off. Works: 3000 of 5000 (1000 was too short)
 curriculum_blocks: [BASELINE, RAND50]   # the blocks forbidden during the first phase
+forbidden_blocks: []      # A2C only: blocks forbidden during the WHOLE training (both phases), e.g.
+                          #   [RESET_TRAFFIC] to test the curriculum's random fallback
 
 # real Questa (fifo_rl/launchers/questa_launcher.py)
 questa_bin: ""            # folder of vsim/vcover/vlib/vlog; "" = on PATH
