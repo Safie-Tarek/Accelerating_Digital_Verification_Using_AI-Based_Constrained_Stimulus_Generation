@@ -1,0 +1,1 @@
+// TODO (Checklist item 7 — Scoreboard): Subscribe to APB/AXI monitor transactions and reference-model results; check programmed configuration, bus activity/data, destination bytes, completion IDs, and unexpected or missing activity. Do not use service memory as the sole golden reference.

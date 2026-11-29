@@ -1,0 +1,1 @@
+// TODO (Checklist item 8 — Functional coverage): Sample observed APB/AXI transactions independently of scoreboard results; cover transfer length, alignment crosses, burst splitting, latency, backpressure, completion, and reset scenarios and report coverage readably.

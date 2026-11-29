@@ -1,0 +1,1 @@
+// TODO (Checklist items 2 and 3 — APB shared interface and agent): Declare the APB request/response signals and widths compatible with the wrapper; define clock/reset conventions, driver/monitor clocking, and master/slave modports.

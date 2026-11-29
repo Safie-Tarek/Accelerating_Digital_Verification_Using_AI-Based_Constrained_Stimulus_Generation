@@ -1,0 +1,1 @@
+// TODO (Checklist item 6 — Independent reference model): Predict a 1D byte-copy destination from transfer configuration and initial source bytes; handle length/alignment independently of AXI implementation and publish expected updates through the agreed scoreboard handoff.

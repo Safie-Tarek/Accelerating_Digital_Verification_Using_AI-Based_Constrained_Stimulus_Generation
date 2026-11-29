@@ -1,0 +1,1 @@
+// TODO (Checklist item 2 — Shared interfaces and contracts): Define shared register offsets, widths, transfer configuration, APB/AXI analysis transaction fields, memory API types, and reference-model/scoreboard handoff types. Keep only declarations shared across components.

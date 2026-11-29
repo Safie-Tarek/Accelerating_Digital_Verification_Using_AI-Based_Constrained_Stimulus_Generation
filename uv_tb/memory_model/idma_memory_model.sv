@@ -1,0 +1,1 @@
+// TODO (Checklist item 5 — AXI memory model): Implement byte-addressed storage, initialization/read APIs, AXI read/write effects, write-strobe handling, deterministic unmapped/out-of-range behavior, and memory state separate from the golden expected-memory state.

@@ -1,0 +1,1 @@
+// TODO (Checklist items 2 and 4 — AXI agent configuration): Define the AXI virtual-interface and active/passive configuration, memory-model connection, response latency, backpressure, and response behavior settings.

@@ -1,0 +1,1 @@
+// TODO (Checklist items 4, 7, and 8 — AXI monitoring): Observe AXI channel handshakes and publish read/write transactions with address, burst, ID, data, strobes, response, and timing fields required by the shared contract.

@@ -1,0 +1,1 @@
+// TODO (Checklist items 2 and 4 — AXI shared interface and agent): Declare AXI4 read/write channel signals with 64-bit addresses, 32-bit data, 1-bit ID/user, 4-bit strobes, shared clock/reset conventions, clocking, and master/slave modports.

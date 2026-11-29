@@ -1,0 +1,1 @@
+// TODO (Checklist items 3, 7, and 8 — APB monitoring): Observe completed APB handshakes, publish actual read/write transactions through an analysis port, and preserve response/error and timing information needed by checking and coverage.

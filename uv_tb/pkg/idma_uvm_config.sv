@@ -1,0 +1,1 @@
+// TODO (Checklist items 2 and 10 — Shared interfaces and environment): Define shared UVM configuration objects for virtual interfaces, agent active/passive modes, DUT widths, memory settings, and default response/backpressure behavior.

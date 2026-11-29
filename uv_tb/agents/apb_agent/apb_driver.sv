@@ -1,0 +1,1 @@
+// TODO (Checklist item 3 — APB master agent): Drive legal APB setup/access handshakes, support reads/writes and wait states, handle reset, and issue a launch-register read only once per transfer sequence.
