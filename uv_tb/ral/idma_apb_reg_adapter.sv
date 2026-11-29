@@ -1,0 +1,1 @@
+// TODO (Checklist item 13 — APB Register Abstraction Layer): Implement the uvm_reg_adapter between uvm_reg_bus_op and the APB agent's public sequence item, including address, read/write data, byte strobes, and APB error-to-status handling. Connect the register map to the APB sequencer and configure prediction from observed APB monitor transactions without double-predicting.

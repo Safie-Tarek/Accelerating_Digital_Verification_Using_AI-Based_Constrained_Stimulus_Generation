@@ -94,6 +94,12 @@ AXI request/response channel fields should follow the vendored `axi/typedef.svh`
 
 *The interface owner chooses concrete declarations, modports/clocking blocks, APB address typedef width, and sampling mechanics. Record the resulting signal-level shape and timing assumptions here because the DUT top and agents share them.*
 
+### 2.3 Register abstraction layer boundary
+
+The RAL register block models the 32-bit APB registers and byte offsets in Section 1.3, including the low/high words for the 64-bit source address, destination address, and length. Its APB adapter uses the public APB agent transaction API. The environment should update the RAL mirror from observed APB monitor transactions using one prediction mechanism.
+
+Reading `next_id[0]` launches a transfer. Any RAL frontdoor read of that register must be issued exactly once for the transfer; mirror/check operations must not trigger an additional read. Confirm RAL access rights and reset values against the generated register RTL before implementing the model.
+
 ## 3. Observed transaction contracts
 
 Monitors publish observed bus activity, not sequence intent. Transaction objects must be safe to publish through UVM analysis ports (including a clear ownership/copy policy).

@@ -1,1 +1,1 @@
-// TODO (Checklist item 11 — Register behavior test): Check APB register access and specified register behavior using public sequences and explicit pass conditions.
+﻿// TODO (Checklist items 11 and 13 - Register/RAL test): Check APB frontdoor register access, RAL mirror prediction, documented access behavior, and the one-shot next_id[0] launch read using explicit pass conditions.

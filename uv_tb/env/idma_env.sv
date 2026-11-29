@@ -1,1 +1,1 @@
-// TODO (Checklist item 10 — Environment): Instantiate/configure the APB and AXI agents, memory model, reference model, scoreboard, and coverage; connect monitor analysis ports and check UVM configuration/phase connectivity.
+﻿// TODO (Checklist item 10 - Environment): Instantiate/configure the APB and AXI agents, RAL block/adapter and observed-transaction predictor, memory model, reference model, scoreboard, and coverage; connect analysis ports and virtual sequencer handles and check UVM configuration/phase connectivity.

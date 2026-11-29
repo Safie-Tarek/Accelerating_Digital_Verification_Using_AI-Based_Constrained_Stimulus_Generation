@@ -590,6 +590,7 @@ Virtual interfaces provide access to the physical APB and AXI interfaces from UV
 |Component|Responsibility|
 |---|---|
 |APB Agent|Drives APB register accesses and monitors APB activity|
+|Register Abstraction Layer (RAL)|Provides a UVM register model and APB frontdoor adapter for register access and mirror prediction|
 |AXI Agent|Responds to AXI transactions and provides memory behavior|
 |Reference Model|Predicts expected destination memory contents|
 |Scoreboard|Checks observed DUT behavior against expected behavior|
@@ -599,6 +600,8 @@ Virtual interfaces provide access to the physical APB and AXI interfaces from UV
 The APB and AXI monitors publish observed transactions through TLM analysis ports.
 
 The scoreboard and coverage collector subscribe to the relevant monitor outputs.
+
+The RAL model represents the APB register map and accesses it through an adapter connected to the APB sequencer. A predictor may use observed APB monitor transactions to keep the register mirror synchronized. RAL reads of `next_id[0]` are side-effecting: they launch a transfer, so sequences must issue exactly one read per transfer and avoid mirror/check operations that would trigger extra reads.
 
 The reference model receives the intended transfer configuration and source memory contents, then calculates the expected destination data.
 
@@ -650,6 +653,8 @@ idma_verification/
 |   +-- top/
 |   +-- interfaces/
 |   +-- agents/
+|   +-- pkg/
+|   +-- ral/
 |   +-- env/
 |   +-- reference_model/
 |   +-- memory_model/
@@ -688,7 +693,15 @@ The APB agent will support the register accesses required by the verification sc
 
 The monitor will publish observed transactions rather than relying on sequence intent. This allows the scoreboard to check the actual APB activity.
 
-## 4.2 AXI Agent
+## 4.2 APB Register Abstraction Layer (RAL)
+
+The RAL provides an object-oriented model of the APB register map and a frontdoor path through the APB agent. It should model the documented 32-bit registers, including the low and high words for source address, destination address, and transfer length. Register offsets, access rights, and reset values must be checked against the generated register RTL.
+
+An APB register adapter converts between UVM register bus operations and the APB agent's public sequence-item interface. The environment connects the register map to the APB sequencer and uses observed APB monitor traffic for prediction, with only one prediction mechanism enabled to avoid double updates.
+
+The `next_id[0]` register is read-only but its read launches a transfer. A RAL sequence that uses this register must perform one frontdoor read to capture the transfer ID. It must not invoke a mirror/check operation that causes a second bus read. Ordinary configuration registers can use normal frontdoor read/write and mirror operations as appropriate.
+
+## 4.3 AXI Agent
 
 The AXI agent acts as an AXI4 slave because the iDMA is the AXI4 master.
 
@@ -716,7 +729,7 @@ The AXI agent will support:
 
 The memory model represents the memory accessed by the iDMA during simulation.
 
-## 4.3 Reference Model
+## 4.4 Reference Model
 
 The reference model predicts the expected result of each DMA transfer independently of the DUT.
 
@@ -736,7 +749,7 @@ This separation prevents the scoreboard from relying on the same implementation 
 
 The reference model will remain independent of UVM-specific agent implementation details to facilitate a possible future replacement with a C-based implementation.
 
-## 4.4 Scoreboard
+## 4.5 Scoreboard
 
 The scoreboard checks whether the actual DUT behavior matches the expected behavior.
 
@@ -762,7 +775,7 @@ The scoreboard must not use the AXI agent's memory contents as its only golden r
 
 Expected data must originate from the independent reference model or an independently maintained expected-memory representation.
 
-## 4.5 Coverage Collector
+## 4.6 Coverage Collector
 
 The coverage collector measures whether the required functional scenarios have been exercised.
 
@@ -794,7 +807,7 @@ Coverage will be organized around:
 
 The coverage collector will remain independent of the scoreboard so that coverage collection does not interfere with correctness checking.
 
-## 4.6 Virtual Sequencer
+## 4.7 Virtual Sequencer
 
 The virtual sequencer coordinates the APB and AXI sequencers.
 
@@ -861,6 +874,8 @@ They may include:
 These tests verify the register frontend.
 
 Scenarios include:
+
+- RAL frontdoor register reads/writes and mirror prediction through observed APB traffic.
 
 - Register read and write operations.
 

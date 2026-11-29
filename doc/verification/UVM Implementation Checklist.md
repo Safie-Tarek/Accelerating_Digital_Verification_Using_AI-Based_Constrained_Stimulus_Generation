@@ -1,4 +1,4 @@
-# UVM Implementation Checklist
+﻿# UVM Implementation Checklist
 
 **Date:** 2026-11-26  
 
@@ -113,6 +113,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 - [ ] Own `uv_tb/env/idma_env.sv` and `uv_tb/env/idma_virtual_sequencer.sv`.
 - [ ] Instantiate the APB/AXI agents, scoreboard, coverage, and memory model using the shared configuration API.
+- [ ] Integrate the RAL block, APB adapter, and observed-transaction prediction from item 13.
 - [ ] Connect monitor analysis ports and virtual sequencer handles; do not modify the internals of owned agents.
 - [ ] Support active APB master and active AXI slave operation for the baseline configuration.
 - [ ] **Done when:** The environment builds and reports all components and connections through UVM configuration/phase checks.
@@ -123,6 +124,7 @@ This checklist breaks the verification architecture into assignable work items. 
 
 - [ ] Own files under `uv_tb/sequences/` and `uv_tb/tests/`.
 - [ ] Add APB register access, memory initialization, transfer programming, and completion-wait sequences.
+- [ ] Use RAL for register access where appropriate; ensure `next_id[0]` is read exactly once per transfer.
 - [ ] Add a base test and independent tests for register behavior, basic transfer, alignment/length boundaries, burst splitting, backpressure, consecutive requests, zero-length rejection, and reset.
 - [ ] Use the public agent sequence APIs; do not drive interface signals directly from tests.
 - [ ] **Done when:** Each test has a clear pass condition and can run by name and seed.
@@ -137,7 +139,21 @@ This checklist breaks the verification architecture into assignable work items. 
 - [ ] Add commands to compile, run one named test/seed, and run the baseline regression; preserve logs and coverage outputs in ignored result directories.
 - [ ] **Done when:** A clean checkout can compile, run the smoke-equivalent UVM transfer test, and report pass/fail, seed, assertions, scoreboard results, and coverage.
 
-### 13. RL coverage interface — after baseline UVM
+
+### 13. APB register abstraction layer (RAL)
+
+**Owner:** ____________________
+
+- [ ] Own files under `uv_tb/ral/`, including the register block and APB register adapter.
+- [ ] Model the documented 32-bit APB register map, including split source, destination, and length words, with access rights and reset values confirmed against the generated register RTL.
+- [ ] Connect frontdoor register access to the APB sequencer and configure prediction from observed APB monitor transactions without duplicate prediction.
+- [ ] Preserve the `next_id[0]` read launch side effect: any RAL access that reads it must happen exactly once per transfer; avoid mirror/check operations that would cause extra reads.
+- [ ] Add directed RAL access and prediction checks, including a transfer launch/read-ID check.
+- [ ] **Done when:** RAL frontdoor accesses match observed APB traffic, mirrored values predict correctly, and launch/read side effects are not repeated.
+
+Item 13 (RAL) can proceed after the shared APB contract and APB agent API are defined; integrate it with the environment and register tests.
+
+### 14. RL coverage interface â€” after baseline UVM
 
 **Owner:** ____________________
 
@@ -147,4 +163,4 @@ This checklist breaks the verification architecture into assignable work items. 
 
 ## Parallel assignment guide
 
-Complete item 1 first. Agree on item 2's public API, then items 3–9 can be assigned independently because each owns separate files and connects through the documented interfaces. Items 10–12 integrate those deliverables. Item 13 is intentionally deferred until the baseline environment and coverage model are operational.
+Complete item 1 first. Agree on item 2's public API, then items 3â€“9 can be assigned independently because each owns separate files and connects through the documented interfaces. Items 10â€“12 integrate those deliverables. Item 14 is intentionally deferred until the baseline environment and coverage model are operational.
