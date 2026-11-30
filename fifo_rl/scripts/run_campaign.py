@@ -66,7 +66,6 @@ from fifo_rl.evaluation import GreedyWrapper
 from fifo_rl.launchers.fake_launcher import FakeLauncher
 from fifo_rl.launchers.questa_launcher import QuestaLauncher
 from fifo_rl.plan.actions import ACTION_INDEX, ACTIONS, N_ACTIONS
-from scripts.train import make_agent
 from fifo_rl.agents.dqn import DQNAgent
 
 VALIDATION_SEED_OFFSET = 1000
@@ -260,9 +259,16 @@ def resume_agent(path, cfg, state_size, n_actions, explicit=()):
     return agent
 
 
+def make_agent(cls, cfg, state_dim, n_actions):
+    """Input: agent class (DQNAgent or StubAgent), config, env sizes. Output: the agent with its own buffer and schedule."""
+    buffer = ReplayBuffer(cfg["buffer_capacity"], state_dim, seed=cfg["seed"])
+    return cls(state_dim=state_dim, n_actions=n_actions, cfg=cfg, buffer=buffer,
+               epsilon_schedule=make_schedule(cfg), seed=cfg["seed"])
+
+
 def new_agent(agent_cls, cfg, state_size, n_actions):
     """Input: agent class (DQNAgent, A2CAgent or StubAgent), config, env sizes. Output: a new agent.
-    Logic:  A2C needs no replay buffer or epsilon schedule (scripts.train.make_agent builds those),
+    Logic:  A2C needs no replay buffer or epsilon schedule (make_agent builds those for the DQN),
             so it gets its own constructor call (Contract F).
     """
     if agent_cls is A2CAgent:

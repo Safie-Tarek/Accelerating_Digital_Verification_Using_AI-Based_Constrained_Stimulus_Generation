@@ -3,10 +3,8 @@
 import numpy as np
 import pytest
 
-from fifo_rl.backends.fake_backend import FakeBackend
 from fifo_rl.coverage_model import N_BINS
-from fifo_rl.envs.coverage_env import CoverageEnv
-from fifo_rl.reward import LEGACY_REWARD, RewardConfig, compute_reward
+from fifo_rl.reward import RewardConfig, compute_reward
 
 RAW = RewardConfig(scale=1.0)  # default cost and bonus, but in plain "bins" units
 
@@ -52,11 +50,6 @@ def test_closing_beats_almost_closing():
     assert compute_reward(1, True) - compute_reward(0, False) > 10 * (compute_reward(1, False) - compute_reward(0, False))
 
 
-def test_legacy_reward_is_the_old_formula():
-    """LEGACY_REWARD reproduces the first agreed reward: new bins - 0.1, no bonus, no scaling."""
-    assert compute_reward(3, False, LEGACY_REWARD) == pytest.approx(2.9)
-    assert compute_reward(3, True, LEGACY_REWARD) == pytest.approx(2.9)
-
 
 def test_bad_settings_are_rejected():
     """Negative cost or bonus, or a scale <= 0, raise ValueError."""
@@ -73,45 +66,6 @@ def test_negative_new_bins_is_rejected():
     with pytest.raises(ValueError):
         compute_reward(-1, False)
 
-
-def play(env, rng):
-    """Helper.
-
-    Input:  an env and a numpy Generator.
-    Output: (list of rewards, number of runs T, closed?) for one episode of random actions.
-    """
-    env.reset()
-    rewards, done, info = [], False, {}
-    while not done:
-        _, reward, done, info = env.step(int(rng.integers(env.n_actions)))
-        rewards.append(reward)
-    return rewards, len(rewards), info["all_covered"]
-
-
-def test_episode_return_is_64_minus_runs_plus_bonus():
-    """Key property: an episode that closes in T runs sums (unscaled) to exactly 64 - T + 10.
-
-    So every closing episode gets the same 64 bins, and the only way to score more is fewer runs.
-    """
-    env = CoverageEnv(FakeBackend(), budget=60, reward=RAW, seed=5)
-    rng = np.random.default_rng(0)
-    checked = 0
-    for _ in range(20):
-        rewards, runs, closed = play(env, rng)
-        if closed:
-            assert sum(rewards) == pytest.approx(N_BINS - runs + 10)
-            checked += 1
-    assert checked > 10
-
-
-def test_episode_return_without_closing_has_no_bonus():
-    """An episode cut by the budget sums to (bins reached) - T, with no bonus."""
-    env = CoverageEnv(FakeBackend(), budget=2, reward=RAW, seed=1)
-    rng = np.random.default_rng(0)
-    for _ in range(10):
-        rewards, runs, closed = play(env, rng)
-        assert not closed  # 2 random runs never reach 64/64
-        assert sum(rewards) == pytest.approx(env.encoder.checklist.sum() - runs)
 
 
 def test_fewer_runs_means_higher_return():

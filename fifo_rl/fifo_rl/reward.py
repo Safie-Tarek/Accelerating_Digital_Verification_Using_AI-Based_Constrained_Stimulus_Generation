@@ -48,7 +48,6 @@ class RewardConfig:
 
 
 # The reward the team agreed first (new bins - 0.1), kept for comparison experiments.
-LEGACY_REWARD = RewardConfig(step_cost=0.1, closure_bonus=0.0, scale=1.0)
 
 
 def compute_reward(new_bins, closed_now, config=RewardConfig()):

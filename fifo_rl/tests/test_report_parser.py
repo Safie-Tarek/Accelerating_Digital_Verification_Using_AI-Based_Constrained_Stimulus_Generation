@@ -4,7 +4,6 @@ import pytest
 
 from fifo_rl.coverage_model import BIN_INDEX, BIN_NAMES
 from fifo_rl.questa.report_parser import ReportError, hits_vector, parse_bin_hits
-from fifo_rl.state import StateEncoder
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -104,22 +103,3 @@ def test_two_copies_that_disagree_are_rejected():
 def test_bin_line_without_an_item_is_rejected():
     with pytest.raises(ReportError, match="before any Coverpoint/Cross"):
         parse_bin_hits("        bin auto[0]    5    1    -    Covered\n")
-
-
-def test_reports_feed_the_state_encoder():
-    enc = StateEncoder(budget=20)
-
-    state, n_new = enc.update(hits_vector(REPORT_100), action_id=12)
-    assert n_new == 36
-    assert state[:64].sum() == 36
-    assert state[64] == pytest.approx(0.95)
-    assert state[77] == 1.0
-
-    # Same seed, longer run: it hits everything the short run hit, plus 27 more.
-    state, n_new = enc.update(hits_vector(REPORT_300), action_id=3)
-    assert n_new == 27
-    assert state[:64].sum() == 63
-
-    state, n_new = enc.update(hits_vector(REPORT_FULL), action_id=3)
-    assert n_new == 1
-    assert enc.all_covered

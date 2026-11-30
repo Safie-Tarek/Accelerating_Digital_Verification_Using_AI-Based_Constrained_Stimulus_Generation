@@ -1,7 +1,6 @@
 """A stand-in for the DQNAgent with the full Contract E interface, but no learning.
 
-Lets scripts/train.py, scripts/evaluate.py and their tests run before the real agent
-(fifo_rl/agents/dqn.py) is merged:
+Lets scripts/run_campaign.py and its tests run without a learning agent (plumbing checks):
     act(state, greedy=False)   random action (greedy=True too: there is nothing to exploit)
     observe(s, a, r, s2, done) pushes into the buffer and counts steps, like the real agent
     learn()                    always None (= "not learning yet")
@@ -14,13 +13,13 @@ from pathlib import Path
 
 import numpy as np
 
-from fifo_rl.actions import N_ACTIONS
+from fifo_rl.plan.actions import N_ACTIONS
 
 
 class StubAgent:
     name = "stub"
 
-    def __init__(self, state_dim=87, n_actions=N_ACTIONS, cfg=None, buffer=None, epsilon_schedule=None, seed=0):
+    def __init__(self, state_dim=93, n_actions=N_ACTIONS, cfg=None, buffer=None, epsilon_schedule=None, seed=0):
         """Input: same arguments as DQNAgent (cfg is ignored). Output: nothing."""
         self.state_dim = state_dim
         self.n_actions = n_actions

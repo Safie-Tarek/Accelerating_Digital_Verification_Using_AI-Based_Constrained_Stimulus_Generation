@@ -1,5 +1,5 @@
 # DQN / DDQN training settings (Contract E, docs/fifo_team_plan.md §6.1).
-# Any key can be overridden on the command line: python -m scripts.train --double false --seed 3
+# Any key can be overridden on the command line: python -m scripts.run_campaign train --double false --seed 3
 
 # network and update rule (fifo_rl/agents/dqn.py)
 # lr, buffer_capacity, train_freq, target_sync, eps_decay_steps: the tuned "steady" setting C
@@ -22,13 +22,8 @@ eps_start: 1.0
 eps_end: 0.05
 eps_decay_steps: 80000    # steps (blocks) from eps_start to eps_end
 
-# episodes
-budget_train: 20
-budget_eval: 40
-n_episodes: 3000
-eval_every: 100           # greedy evaluation every eval_every training episodes
-eval_episodes: 100
 seed: 0
+eval_every: 100           # greedy validation every eval_every training campaigns
 
 # plan-based campaign (fifo_rl/plan, fifo_rl/campaign, scripts/run_campaign.py)
 # one test = one simulation of a plan of blocks; one campaign = one DQN episode.

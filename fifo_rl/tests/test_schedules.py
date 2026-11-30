@@ -50,8 +50,7 @@ def test_make_schedule_from_config():
 def test_default_config_has_contract_keys():
     cfg = load_config()
     for key in ("hidden", "lr", "gamma", "batch_size", "buffer_capacity", "learning_starts", "train_freq",
-                "target_sync", "double", "eps_start", "eps_end", "eps_decay_steps", "budget_train",
-                "budget_eval", "n_episodes", "eval_every", "eval_episodes", "seed"):
+                "target_sync", "double", "eps_start", "eps_end", "eps_decay_steps", "eval_every", "seed"):
         assert key in cfg
     assert cfg["hidden"] == [128, 128] and isinstance(cfg["lr"], float) and cfg["double"] is True
 
@@ -68,9 +67,9 @@ def test_cli_overrides_are_typed():
 
 def test_config_file_on_top_of_defaults(tmp_path):
     path = tmp_path / "small.yaml"
-    path.write_text("n_episodes: 7\ndouble: false\n")
+    path.write_text("n_campaigns: 7\ndouble: false\n")
     cfg = load_config(path, {"seed": 9})
-    assert cfg["n_episodes"] == 7 and cfg["double"] is False and cfg["seed"] == 9
+    assert cfg["n_campaigns"] == 7 and cfg["double"] is False and cfg["seed"] == 9
     assert cfg["batch_size"] == 64
     save_config(cfg, tmp_path / "copy.yaml")
     assert load_config(tmp_path / "copy.yaml") == cfg

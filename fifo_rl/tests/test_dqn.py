@@ -10,7 +10,6 @@ from fifo_rl.agents.dqn import DQNAgent
 from fifo_rl.agents.replay_buffer import ReplayBuffer
 from fifo_rl.agents.schedules import LinearEpsilon
 from fifo_rl.config import load_config
-from scripts import evaluate, train
 
 
 def small_cfg(**overrides):
@@ -189,20 +188,3 @@ def test_loaded_agent_can_keep_learning(tmp_path):
     agent.save(tmp_path / "agent.pt")
     loaded = DQNAgent.load(tmp_path / "agent.pt", buffer=filled_buffer(), epsilon_schedule=LinearEpsilon(1, 0.05, 10))
     assert isinstance(loaded.learn(), float) and loaded.updates == 2
-
-
-# --- with Jana's training and evaluation scripts -------------------------------------------------
-
-def test_train_and_evaluate_with_the_real_agent(tmp_path):
-    cfg = small_cfg(n_episodes=6, eval_every=3, eval_episodes=5, buffer_capacity=200, learning_starts=20,
-                    eps_decay_steps=50)
-    result = train.train(cfg, tmp_path / "train", DQNAgent, verbose=False)
-    assert (tmp_path / "train" / "best.pt").exists() and (tmp_path / "train" / "ddqn_summary.json").exists()
-    with open(tmp_path / "train" / "steps.csv") as f:
-        assert any(line.rstrip().split(",")[-1] for line in f.readlines()[1:])  # some loss was logged
-    assert result["steps"] > cfg["learning_starts"]
-
-    evaluate.main(["--agents", "dqn", "--checkpoint", str(tmp_path / "train" / "best.pt"), "--episodes", "4",
-                   "--long-seeds", "0", "--out", str(tmp_path / "eval")])
-    summary = json.loads((tmp_path / "eval" / "ddqn_summary.json").read_text())
-    assert summary["n_episodes"] == 4 and summary["budget"] == 40
