@@ -198,6 +198,52 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
        --seed 0 --out runs/campaign/a2c_entdecay/decay1500_seed0
 ```
 
+### 5.5 A2C vs DDQN on the 8 blocks, with both agents tuned (2026-11-30 / 12-01)
+
+**Why:** a fair comparison needs both agents tuned with a similar, stated effort, and the setting chosen on **validation**, not on the final evaluation campaigns. A2C got 3 settings (constant bonus, entropy decay over 1,500 or 2,000; §5.4). DDQN got 5, because it has more knobs and its instability is its known weakness.
+
+**Common set-up:** 8 blocks (`BASELINE` forbidden, the default), step-2 reward, γ 0.99, double DQN, 3,000 campaigns, seeds 0–2, single-threaded runs, validation on 50 campaigns every 100, the same `best.pt` rule.
+
+**DDQN settings tried** (validation; "drops" = checks below 100% closure after the first 100%):
+
+| Setting | Changes | Drops | Best validation (tests) | End of training |
+|---|---|---|---|---|
+| A | `train_freq` 1, lr 5e-4, ε decay 80k | 10–21 | 2.44–4.38 | **0% on all 3 seeds** (stopped at ~2,000–2,700) |
+| B | `train_freq` 4, lr 5e-4, ε decay 80k | 13–23 | 1.9–2.2 | 38–72% closed |
+| **C** | `train_freq` 4, **lr 1e-4, `target_sync` 1000, buffer 100k**, ε decay 80k | **3–8** | 2.06 / 2.16 / 2.12 | **92–100% closed** |
+| D | `train_freq` 4, lr 5e-4, ε decay **40k** | 11–21 | **1.84 / 1.96 / 1.92** | 72–100%, but 12–26% in its last checks |
+| E | `train_freq` 4, lr 5e-4, ε decay **160k** | 14–20 | 1.8 / 2.3 / 2.26 | 34–82% |
+
+**Chosen: C**, the only setting that fixes DDQN's collapses. D finds slightly better best checkpoints but keeps collapsing; a stable agent is more useful than one that only looks good through its single best checkpoint.
+
+**Final evaluation** (300 unseen fake campaigns, greedy, mean of 3 seeds):
+
+| | `best.pt`: closed / tests / cycles | `last.pt`: closed / tests / cycles |
+|---|---|---|
+| **A2C, entropy decay 1,500** | **100% / 1.65 / 179** | **100% / 2.33 / 249** |
+| DDQN, tuned (C) | 99.3% / 2.28 / 215 | 98.8% / 2.84 / 229 |
+| DDQN, untuned (B) | 100% / 2.23 / 210 | 56% / 15.0 / 1,013 |
+| Constrained random (`BASELINE` ×10) | 100% / 1.76 / 319 | |
+
+Per seed, DDQN C `best.pt`: 2.11 / 209, 2.13 / 194, 2.59 / 244 (98% closed); `last.pt`: 2.72, 2.81, 2.98 tests.
+
+**Plans DDQN C learned** (greedy, first test, all 300 campaigns): mixes of `RAND50`, `WRITE`, `READ` and `RESET_TRAFFIC`, e.g. seed 0 `RAND50 WRITE READ RESET_TRAFFIC RAND50 WRITE WRITE_READ WRITE RESET_TRAFFIC RAND50`. Seeds 1 and 2 **end their first test themselves** after 8–9 blocks (`END_TEST` chosen, not forced), something A2C never did. DDQN's follow-up tests are less consistent (the same plan in only 37–271 of the campaigns that need one).
+
+**What it shows:**
+1. **Tuning fixed DDQN's collapse.** Its final weights went from 56% to 98.8% closure. The key was smaller, slower updates (lower learning rate, a target network refreshed less often, a bigger replay memory), not exploration length (D, E) and not more learning steps (A).
+2. **Learning after every block (`train_freq` 1) is worse, not just slower**: all three seeds ended at 0%. DDQN overwrites what it learned too quickly.
+3. **Tuning did not make DDQN's plans better:** its best checkpoint is about the same as untuned (2.28 vs 2.23 tests), and a few campaigns still fail (98–99%).
+4. **A2C is better on every measure:** fewer tests (1.65 vs 2.28), fewer cycles (179 vs 215), 100% closure for both checkpoints, smaller spread between seeds.
+5. **Against constrained random** (1.76 tests, 319 cycles): A2C beats it on both tests and cycles. Tuned DDQN uses ~33% fewer cycles but more tests, and each test is a separate Questa start-up.
+
+**Data** (git-ignored): `fifo_rl/runs/campaign/ddqn_tune/{A_tf1,C_steady,D_eps40k,E_eps160k}_seed{0,1,2}/`, `evalfake300_C_{best,last}_seed*/`; setting B: `fifo_rl/runs/campaign/ddqn_8blocks_tf4/`. Reproduce setting C:
+
+```bash
+python -m scripts.run_campaign train --agent dqn --double true --reward-mode action --gamma 0.99 --n-campaigns 3000 \
+       --train-freq 4 --lr 1e-4 --target-sync 1000 --buffer-capacity 100000 --eps-decay-steps 80000 \
+       --seed 0 --out runs/campaign/ddqn_tune/C_steady_seed0
+```
+
 ## 6. Trial 2: without `BASELINE` and `RAND50`
 
 **Idea:** in Trial 1 the agent first fell back on `RAND50` ×10, the next "random traffic" block. With `RAND50` also removed, no random block remains that can be repeated. `RESET_TRAFFIC` is random, but reset is held all the time, so the FIFO stays empty. Every other block is directed. The ideal 1-test plan (`WRITE IDLE READ WRITE_READ IDLE WRITE WRITE_READ IDLE RESET_TRAFFIC`) only uses blocks that are still allowed.
