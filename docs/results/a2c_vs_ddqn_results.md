@@ -22,7 +22,7 @@ Measured 2026-11-27. Agent: `fifo_rl/agents/a2c.py` (Contract F). Wiring and pro
 | Fake FIFO evaluation | 300 unseen campaigns (seed + 2000), plus the first 200 of them, which are the same set as the DDQN numbers |
 | Questa evaluation | 10 campaigns, `--seed 0` for every agent (same campaigns as `final_cmp`), `FIFO_test` run on the same day |
 
-The DDQN numbers come from `docs/random_vs_step1_vs_step2.md` (2026-11-18). Their checkpoints are not on this PC, so DDQN was **not** re-run here (see §6).
+The DDQN numbers come from `docs/results/random_vs_step1_vs_step2.md` (2026-11-18). Their checkpoints are not on this PC, so DDQN was **not** re-run here (see §6).
 
 ## 3. Fake FIFO
 

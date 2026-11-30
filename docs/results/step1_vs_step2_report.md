@@ -1,6 +1,6 @@
 # Step 1 vs step 2: per-test reward vs per-action reward (DDQN, FIFO)
 
-Experiment run 2026-10-31. Training on the fake FIFO, evaluation on the fake FIFO (200 campaigns) and on real Questa (10 campaigns). Nothing committed. The step-1 results from earlier days (`runs/campaign/train_ddqn_seed0`, `cmp10_*`, `cmp200_*`, `docs/questa_flow_step1.md`) are unchanged; this experiment wrote only into new folders.
+Experiment run 2026-10-31. Training on the fake FIFO, evaluation on the fake FIFO (200 campaigns) and on real Questa (10 campaigns). Nothing committed. The step-1 results from earlier days (`runs/campaign/train_ddqn_seed0`, `cmp10_*`, `cmp200_*`, `docs/design/questa_flow_step1.md`) are unchanged; this experiment wrote only into new folders.
 
 ---
 
@@ -107,7 +107,7 @@ In step 1 the same test gives all 61 bins to `END_TEST`, so the agent can't tell
 | *Original `FIFO_test`* | 10/10 | **1** | 379 needed (10,200 simulated) | **3.05 s** |
 | *CRV in plans (always BASELINE)* | 10/10 | 2.0 (1–4) | 362 (181–724) | 5.0 s |
 
-Questa start-up was ≈ 2.5 s per run on this day, faster than the ≈ 3.5 s of the earlier comparison. So only rows from this table should be compared with each other, not with `docs/questa_flow_step1.md` §12.
+Questa start-up was ≈ 2.5 s per run on this day, faster than the ≈ 3.5 s of the earlier comparison. So only rows from this table should be compared with each other, not with `docs/design/questa_flow_step1.md` §12.
 
 ---
 

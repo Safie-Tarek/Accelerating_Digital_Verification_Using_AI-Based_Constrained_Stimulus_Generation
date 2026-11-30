@@ -1,6 +1,6 @@
 # FIFO RL agent — fine-tuning results
 
-> AI team notes. This file records the rounds of fine-tuning the plan-based DDQN agent (`train --resume`) on the fake FIFO, and the final check on real Questa. Background: [`fifo_agent_context.md`](fifo_agent_context.md) (STATUS 2026-11-01 and the resume section). Started 2026-11-17.
+> AI team notes. This file records the rounds of fine-tuning the plan-based DDQN agent (`train --resume`) on the fake FIFO, and the final check on real Questa. Background: [`fifo_agent_context.md`](../design/fifo_agent_context.md) (STATUS 2026-11-01 and the resume section). Started 2026-11-17.
 
 ## Why fine-tuning
 Plain resume (2026-11-16, `resume1k_seed10/11/12`) kept the original learning settings (lr 1e-3, buffer 10k, target sync 200) with ε 0.1. No validation beat the loaded agent, and all three runs collapsed (0–16% closure at campaign 1000). This file tries **gentle** settings instead: small lr, low ε, slow target sync, big buffer and frequent validation, and runs it in rounds:

@@ -184,6 +184,6 @@ The first two would put step 2 ahead of `FIFO_test` in time as well.
 | Trained models | `runs/campaign/s1_vs_s2/step{1,2}_seed{0,1,2}/best.pt` |
 
 Related docs:
-- `docs/step1_vs_step2_report.md`: step 1 vs step 2 in detail
-- `docs/step2_questa_per_action.md`: the per-block Questa coverage
-- `docs/questa_flow_step1.md`: how a plan goes through Questa
+- `docs/results/step1_vs_step2_report.md`: step 1 vs step 2 in detail
+- `docs/results/step2_questa_per_action.md`: the per-block Questa coverage
+- `docs/design/questa_flow_step1.md`: how a plan goes through Questa

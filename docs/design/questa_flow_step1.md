@@ -24,7 +24,7 @@ RewardAttributor ──► CampaignStore ──► StateEncoder ──► Trajec
 - **One campaign** = up to 30 tests = one DQN episode.
 - The FIFO is reset **once**, at the start of the test. It is **not** reset between blocks, so a block starts from wherever the previous block left the fill level.
 
-The code that runs one test is `CampaignRunner.run_one_test` ([campaign_runner.py](../fifo_rl/fifo_rl/campaign/campaign_runner.py)):
+The code that runs one test is `CampaignRunner.run_one_test` ([campaign_runner.py](../../fifo_rl/fifo_rl/campaign/campaign_runner.py)):
 
 | # | Line of code | What happens |
 |---|---|---|
@@ -43,7 +43,7 @@ The code that runs one test is `CampaignRunner.run_one_test` ([campaign_runner.p
 
 ## 2. How the agent's actions become a plan
 
-### 2.1 The 9 actions ([plan/actions.py](../fifo_rl/fifo_rl/plan/actions.py))
+### 2.1 The 9 actions ([plan/actions.py](../../fifo_rl/fifo_rl/plan/actions.py))
 
 An action is **not** one transaction. It is a **block**: `n_cycles` transactions, each randomized with the same percentages.
 
@@ -59,7 +59,7 @@ An action is **not** one transaction. It is a **block**: `n_cycles` transactions
 | 7 | BASELINE | 70 | 30 | 10 | 18 | same knobs as the original `FIFO_test` |
 | 8 | END_TEST | – | – | – | 0 | close the plan, run the test |
 
-### 2.2 Building the plan ([plan/plan_builder.py](../fifo_rl/fifo_rl/plan/plan_builder.py))
+### 2.2 Building the plan ([plan/plan_builder.py](../../fifo_rl/fifo_rl/plan/plan_builder.py))
 
 ```
 plan = StimulusPlan(plan_id, seed, max_len=10)
@@ -77,7 +77,7 @@ Each block gets an index `idx = 0, 1, 2, …` in the order it was chosen. The st
 
 ## 3. The plan file sent to Questa
 
-### 3.1 Format ([plan/plan_file.py](../fifo_rl/fifo_rl/plan/plan_file.py))
+### 3.1 Format ([plan/plan_file.py](../../fifo_rl/fifo_rl/plan/plan_file.py))
 
 ```
 PLAN id=<test number> seed=<sv_seed> version=1
@@ -113,7 +113,7 @@ There are 10 blocks of 10 cycles, so 100 cycles, plus 1 reset cycle = **101 cycl
 
 ---
 
-## 4. How Python starts Questa ([launchers/questa_launcher.py](../fifo_rl/fifo_rl/launchers/questa_launcher.py))
+## 4. How Python starts Questa ([launchers/questa_launcher.py](../../fifo_rl/fifo_rl/launchers/questa_launcher.py))
 
 ### 4.1 Once per session: compile
 
@@ -169,7 +169,7 @@ The launcher times both steps: `sim_time` (vsim, including start-up) and `report
 
 ---
 
-## 5. What happens inside Questa ([tb_rl/FIFO_rl_pkg.sv](../fifo_rl/tb_rl/FIFO_rl_pkg.sv))
+## 5. What happens inside Questa ([tb_rl/FIFO_rl_pkg.sv](../../fifo_rl/tb_rl/FIFO_rl_pkg.sv))
 
 This is the AI team's **stand-in** until the verification team delivers its own plan test. It reuses the original env, agent, driver, monitor, scoreboard, coverage and SVA unchanged.
 
@@ -236,7 +236,7 @@ Each test folder `runs/questa/tests/<out name>/c<campaign>_t<test>/` holds:
 passed=1 errors=0 fatals=0 cycles=101 actions=10
 ```
 
-`ResultParser` ([questa/result_parser.py](../fifo_rl/fifo_rl/questa/result_parser.py)):
+`ResultParser` ([questa/result_parser.py](../../fifo_rl/fifo_rl/questa/result_parser.py)):
 
 - **Main source** is `result.txt`.
 - It also adds the `** Error` lines of `sim.log`. SVA `$error` messages never reach the UVM counters, so a passed `result.txt` with an assertion failure in the log counts as **failed**.
@@ -319,7 +319,7 @@ The plan had **no reset after the start** (all blocks have rst=0). The 3 missing
 
 The **next** test of the same campaign (`c00000_t001`) used `RESET_TRAFFIC ×5` and found 7 new bins (62/64). Test 3 (`BASELINE ×3`) closed 64/64.
 
-### 7.4 How Python reads it ([questa/report_parser.py](../fifo_rl/fifo_rl/questa/report_parser.py))
+### 7.4 How Python reads it ([questa/report_parser.py](../../fifo_rl/fifo_rl/questa/report_parser.py))
 
 - A `Coverpoint …` / `Cross …` line sets the current item. A `bin <label> <count>` line gives one bin.
 - The bin name is `"<item>/<label>"`, for example `cx_full/<auto[0],auto[0],auto[1]>`. It is mapped **by name** into the fixed 64-bin order of `coverage_model.py`. Never use line position: Questa lists covered bins first, so the order changes from run to run.

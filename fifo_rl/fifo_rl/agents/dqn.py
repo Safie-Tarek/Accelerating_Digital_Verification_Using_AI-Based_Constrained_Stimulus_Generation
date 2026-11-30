@@ -1,4 +1,4 @@
-"""The DQN / DDQN agent (Contract E, docs/fifo_team_plan.md §6.2).
+"""The DQN / DDQN agent (Contract E, docs/archive/fifo_team_plan.md §6.2).
 
     agent = DQNAgent(state_dim=87, n_actions=22, cfg=cfg, buffer=buffer, epsilon_schedule=schedule, seed=0)
     action = agent.act(state)                   # explore with chance epsilon, else the best-scored action

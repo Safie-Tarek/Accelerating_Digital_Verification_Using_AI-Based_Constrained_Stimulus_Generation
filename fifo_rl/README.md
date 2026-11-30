@@ -70,7 +70,7 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launche
 ```
 
 **DQN / DDQN defaults = the tuned "steady" setting** (since 2026-12-01): `lr` 1e-4, `train_freq` 4, `target_sync` 1000, `buffer_capacity` 100000, `eps_decay_steps` 80000.
-- Chosen from 5 settings on the 8 blocks because it is the only one that stopped DDQN's collapses (`../docs/trial_a2c_without_baseline.md` §5.5).
+- Chosen from 5 settings on the 8 blocks because it is the only one that stopped DDQN's collapses (`../docs/results/trial_a2c_without_baseline.md` §5.5).
 - Results before that date used `lr` 1e-3, `train_freq` 1, `target_sync` 200, buffer 10000, ε decay 30000; give them on the command line to reproduce those.
 - `train_freq` only applies to the DQN: A2C is asked after every block and learns after whole tests.
 - `gamma` (0.9) and `reward_mode` (`test`) are shared with A2C and unchanged: the plan-based runs use `--gamma 0.99 --reward-mode action`.
@@ -82,14 +82,14 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launche
   - DQN/DDQN: never the greedy choice, never drawn in ε-exploration, never the next action in the learning target.
 - They are saved in the checkpoint, so `eval` plays a checkpoint with the block set it was trained with. Checkpoints from before this change load with nothing forbidden.
 - Give `--forbidden-blocks []` for the old 9-block set (results before 2026-11-30), or e.g. `--forbidden-blocks [BASELINE,RAND50]` for a smaller one.
-- No cost on random blocks by default (`random_block_cost: 0`): a cost changes the goal and could hurt on a DUT where random traffic is needed (`../docs/trial_a2c_without_baseline.md` §9.4).
+- No cost on random blocks by default (`random_block_cost: 0`): a cost changes the goal and could hurt on a DUT where random traffic is needed (`../docs/results/trial_a2c_without_baseline.md` §9.4).
 
 **Cost on the random blocks** (`random_block_cost`, `random_blocks` in `configs/default.yaml`).
 - Each time the agent picks one of `random_blocks` (default `BASELINE` and `RAND50`, the constrained-random blocks), that block's reward is lowered by `random_block_cost` bins (× `scale`). The cost is charged in `RewardAttributor`, next to `cycle_cost`, for step 1 and step 2.
 - Default 0: rewards are exactly as before.
 - The blocks stay allowed, so the agent decides by itself whether random traffic is worth the price.
 - `tests.csv` has `n_random_blocks` per test, and `eval.csv` / `summary.json` have `random_block_share`, the share of the chosen blocks that are random.
-- Background and results: `../docs/trial_a2c_without_baseline.md` §9.
+- Background and results: `../docs/results/trial_a2c_without_baseline.md` §9.
 
 ```bash
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --random-block-cost 0.5
@@ -100,7 +100,7 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
 - After that they are allowed again. The agent first learns directed plans, then decides by itself whether random traffic still helps.
 - At the switch, the first phase's best checkpoint is kept as `best_phase1.pt` / `summary_phase1.json`, and the best score restarts. So `best.pt` is always an agent that may use every block.
 - The forbidden blocks are saved in each checkpoint, so `eval` plays a checkpoint with the mask it was trained with.
-- `curriculum_campaigns` ≥ `n_campaigns` keeps the blocks forbidden all the way (Jana's trial 2, `../docs/trial_a2c_without_baseline.md` §6).
+- `curriculum_campaigns` ≥ `n_campaigns` keeps the blocks forbidden all the way (Jana's trial 2, `../docs/results/trial_a2c_without_baseline.md` §6).
 - Default 0: off, and training is exactly as before.
 
 ```bash
@@ -113,14 +113,14 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
 - The warm-up's bins count as covered. It is not a test: no budget, no reward, no transition, no cycles.
 - The agent then learns from many different starting situations instead of only the empty start. With validation included, `best.pt` is chosen on varied starts too.
 - Add `eval` to `warmup_phases` to test an agent's robustness.
-- Default 0: off, and training is exactly as before. Results: `../docs/a2c_curriculum_masking.md` §7.4.
+- Default 0: off, and training is exactly as before. Results: `../docs/results/a2c_curriculum_masking.md` §7.4.
 
 ```bash
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 \
     --n-campaigns 5000 --curriculum-campaigns 3000 --warmup-max-blocks 4
 ```
 
-Phase 1 must last long enough for the directed plan to be found (1,600–2,500 campaigns on the FIFO). With 1,000 the agent fell back to `BASELINE`. Results: `../docs/a2c_curriculum_masking.md`.
+Phase 1 must last long enough for the directed plan to be found (1,600–2,500 campaigns on the FIFO). With 1,000 the agent fell back to `BASELINE`. Results: `../docs/results/a2c_curriculum_masking.md`.
 
 **Go on training a saved agent** instead of starting from a new one:
 
@@ -188,7 +188,7 @@ agent.save(path);  A2CAgent.load(path)     # one file; load refuses a DQN checkp
 **Entropy decay** (`ent_decay_campaigns` > 0).
 - **The problem it fixes:** with a constant entropy bonus, the policy stays spread out. A block that every plan needs once (`RESET_TRAFFIC`, for the 3 reset-only bins) can end up as the *second* choice at every position, at ~30%.
   - Sampled play still rolls it almost every test, so it closes coverage.
-  - Greedy play (validation, evaluation) never picks it, so it gets stuck at 61/64. Greedy validation then jumps between 0% and 100% while the agent barely changes (`../docs/trial_a2c_without_baseline.md` §5.1).
+  - Greedy play (validation, evaluation) never picks it, so it gets stuck at 61/64. Greedy validation then jumps between 0% and 100% while the agent barely changes (`../docs/results/trial_a2c_without_baseline.md` §5.1).
 - **What it does:** the bonus falls linearly from `ent_coef` to `ent_coef_end` over the first `ent_decay_campaigns` training campaigns. The agent explores first, then commits to its plan, so the greedy plan is the plan it really plays.
 - **How:** `train()` sets it before each campaign (`A2CAgent.set_ent_coef`). The value is logged per training test (`tests.csv` column `ent_coef`) and saved in the checkpoint.
 
@@ -218,11 +218,11 @@ python -m scripts.plot_campaign runs/campaign/a2c_s2_seed* --out runs/campaign/a
 - `tests.csv` has three more columns, `policy_loss`, `value_loss` and `entropy`: the agent's `last_stats` after the last update in that test (empty for tests without an update, and for the DQN).
 
 **Checkpoint selection (both agents).** `best.pt` is the validation with the fewest **expected tests**, where a campaign that does not close counts as the full `campaign_budget`, then the fewest cycles (`score()` in `run_campaign.py`).
-The old rule ranked closure rate first, so one more closed campaign out of 50 beat an agent twice as fast (`../docs/fifo_rl_finetune_results.md`).
+The old rule ranked closure rate first, so one more closed campaign out of 50 beat an agent twice as fast (`../docs/results/fifo_rl_finetune_results.md`).
 `eval.csv` and `summary.json` have the number as `tests_charged`, and the training printout's `tests` column shows it.
 DDQN checkpoints trained before this change were picked by the old rule.
 
-**Full results** (3 seeds × 3,000 campaigns, fake FIFO and Questa, vs step-2 DDQN): `../docs/a2c_vs_ddqn_results.md`.
+**Full results** (3 seeds × 3,000 campaigns, fake FIFO and Questa, vs step-2 DDQN): `../docs/results/a2c_vs_ddqn_results.md`.
 
 **First results** (fake FIFO, 2026-11-26):
 - Set-up: scratch script with the `run_campaign` protocol, step-2 reward, γ 0.99, 3 seeds × 1,000 campaigns.
@@ -233,7 +233,7 @@ DDQN checkpoints trained before this change were picked by the old rule.
 | Random block each step | 98.5% | 8.86 | 459 |
 | **A2C** (seeds 0 / 1 / 2) | **100%** | **1.81** (1.77 / 1.74 / 1.92) | **327** (320 / 315 / 347) |
 | Constrained random in plans (always `BASELINE`) | 100% | 1.77 | 320 |
-| Step-2 DDQN (`docs/random_vs_step1_vs_step2.md`) | 100% | 2.14 ± 0.44 | 260 ± 60 |
+| Step-2 DDQN (`docs/results/random_vs_step1_vs_step2.md`) | 100% | 2.14 ± 0.44 | 260 ± 60 |
 
 What the results show:
 - A2C learns in 200–400 campaigns, and 1,000 campaigns take 1–2 minutes on CPU.

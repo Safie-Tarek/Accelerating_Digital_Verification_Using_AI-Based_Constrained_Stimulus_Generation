@@ -223,7 +223,7 @@ def score(summary):
     Output: sort key, larger = better: fewer expected tests, then fewer cycles.
     Logic:  expected tests = mean of tests_charged (a campaign that does not close costs the full
             budget). The old rule ranked closure rate first, so one more closed campaign out of 200
-            outweighed doubling the tests (docs/fifo_rl_finetune_results.md); here a failed
+            outweighed doubling the tests (docs/results/fifo_rl_finetune_results.md); here a failed
             campaign is simply expensive.
     """
     tests = summary["tests_charged"]["mean"] if summary.get("tests_charged") else float("inf")

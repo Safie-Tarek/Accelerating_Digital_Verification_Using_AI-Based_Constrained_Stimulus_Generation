@@ -1,7 +1,7 @@
 # Trials: A2C without the "random" actions
 
 Run 2026-11-27 (Jana). **Trials only:** no repo code changed, and this file is not committed.
-Compare with `docs/a2c_vs_ddqn_results.md` (A2C with all 9 actions).
+Compare with `docs/results/a2c_vs_ddqn_results.md` (A2C with all 9 actions).
 
 - **Trial 1** (§1–§5): `BASELINE` forbidden.
 - **Trial 2** (§6): `BASELINE` and `RAND50` forbidden. **Best result of the project so far:** a directed plan that closes 64/64 in **one Questa run, ~79 cycles** (ideal: 67).
@@ -58,7 +58,7 @@ With all 9 actions, A2C settled on `BASELINE` ×10 on 2 of 3 seeds. That is the 
 | A2C **with** `BASELINE`, `last.pt` | 100% | 1.77 | 315 |
 | **A2C without `BASELINE`, `best.pt`** | **100%** | 1.80 | **194** |
 | A2C without `BASELINE`, `last.pt` | 99.9% | 2.09 | 225 |
-| *Step-2 DDQN (200 campaigns, `docs/random_vs_step1_vs_step2.md`)* | 100% | 2.14 | 260 |
+| *Step-2 DDQN (200 campaigns, `docs/results/random_vs_step1_vs_step2.md`)* | 100% | 2.14 | 260 |
 | *Best possible (the directed 9-block plan)* | 100% | 1 | 67 |
 
 Per seed, without `BASELINE`:
@@ -269,7 +269,7 @@ Every Questa test passed (no UVM errors), and neither agent ever played `BASELIN
 
 **Idea:** in Trial 1 the agent first fell back on `RAND50` ×10, the next "random traffic" block. With `RAND50` also removed, no random block remains that can be repeated. `RESET_TRAFFIC` is random, but reset is held all the time, so the FIFO stays empty. Every other block is directed. The ideal 1-test plan (`WRITE IDLE READ WRITE_READ IDLE WRITE WRITE_READ IDLE RESET_TRAFFIC`) only uses blocks that are still allowed.
 
-**Set-up:** the same as Trial 1 (§2), with both blocks masked during training **and during evaluation** (§5.2 note). Evaluated greedily and sampled, `best.pt` and `last.pt`, on 300 fake campaigns, then `best.pt` on real Questa (10 campaigns, `--seed 0`, the same campaigns as `docs/a2c_vs_ddqn_results.md`).
+**Set-up:** the same as Trial 1 (§2), with both blocks masked during training **and during evaluation** (§5.2 note). Evaluated greedily and sampled, `best.pt` and `last.pt`, on 300 fake campaigns, then `best.pt` on real Questa (10 campaigns, `--seed 0`, the same campaigns as `docs/results/a2c_vs_ddqn_results.md`).
 
 ### 6.1 Results, fake FIFO (300 unseen campaigns)
 
@@ -464,7 +464,7 @@ Steps:
 
 | Cost per random block | Closed | Expected tests | Cycles | Random blocks in the plans |
 |---|---|---|---|---|
-| 0 (A2C, all 9 actions, `docs/a2c_vs_ddqn_results.md`) | 100% | 1.70 | 294 | ~96% |
+| 0 (A2C, all 9 actions, `docs/results/a2c_vs_ddqn_results.md`) | 100% | 1.70 | 294 | ~96% |
 | 0.25 | 100% | 1.72 | 301 | 92% |
 | 0.5 | 100% | 2.01 | 301 | 63% |
 | **1.0** | 99.6% | 2.12 | **152** | **0%** |

@@ -133,6 +133,6 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint runs/campaign/s1_vs
        --reward-mode action --out <new folder>
 ```
 
-By hand: add `+ACTION_COV=1` to the `vsim` line of `docs/questa_flow_step1.md` §11.
+By hand: add `+ACTION_COV=1` to the `vsim` line of `docs/design/questa_flow_step1.md` §11.
 
 Results: `fifo_rl/runs/campaign/s1_vs_s2/questa10_step2_seed0_act/` and `fifo_rl/runs/questa/tests/questa10_step2_seed0_act/`.

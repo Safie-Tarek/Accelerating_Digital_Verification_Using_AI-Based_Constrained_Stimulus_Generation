@@ -1,4 +1,4 @@
-"""The neural network inside the DQN agent (Contract E, docs/fifo_team_plan.md §6.2).
+"""The neural network inside the DQN agent (Contract E, docs/archive/fifo_team_plan.md §6.2).
 
     net = QNetwork(state_dim=87, hidden=[128, 128], n_actions=22)
     scores = net(states)        # (B, 87) float32 -> (B, 22): one score ("Q-value") per action
