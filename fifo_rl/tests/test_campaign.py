@@ -6,6 +6,7 @@ import json
 import numpy as np
 import pytest
 
+from fifo_rl.agents.dqn import DQNAgent
 from fifo_rl.agents.stub_agent import StubAgent
 from fifo_rl.campaign.campaign_runner import CampaignRunner, RunConfig
 from fifo_rl.campaign.campaign_store import CampaignStore
@@ -352,7 +353,29 @@ def test_default_config_has_the_a2c_keys():
     assert cfg["a2c_hidden"] == [128, 128] and cfg["a2c_lr"] == pytest.approx(7e-4)
     assert (cfg["a2c_grad_clip"], cfg["vf_coef"], cfg["ent_coef"], cfg["gae_lambda"]) == (0.5, 0.5, 0.01, 0.95)
     assert cfg["a2c_rollout_tests"] == 4 and cfg["a2c_normalize_adv"] is True
-    assert (cfg["hidden"], cfg["lr"], cfg["grad_clip"]) == ([128, 128], 1e-3, 10.0)  # DQN defaults unchanged
+    assert (cfg["hidden"], cfg["grad_clip"]) == ([128, 128], 10.0)
+    # DQN defaults = tuned setting C (docs/trial_a2c_without_baseline.md 5.5)
+    assert (cfg["lr"], cfg["train_freq"], cfg["target_sync"], cfg["buffer_capacity"], cfg["eps_decay_steps"]) ==         (pytest.approx(1e-4), 4, 1000, 100000, 80000)
+
+
+def test_a2c_is_asked_to_learn_after_every_block_whatever_train_freq(tmp_path, monkeypatch):
+    """train_freq is for the DQN; A2C decides itself (after whole tests), so the runner must ask it
+    after every block, or an update could fall in the middle of a test."""
+    from fifo_rl.agents.a2c import A2CAgent
+    monkeypatch.chdir(tmp_path)
+    seen = []
+    real = CampaignRunner.run_campaign
+
+    def spy(self, agent, train=False, train_freq=1, on_test=None):
+        if train:
+            seen.append((agent.name, train_freq))
+        return real(self, agent, train=train, train_freq=train_freq, on_test=on_test)
+
+    monkeypatch.setattr(CampaignRunner, "run_campaign", spy)
+    run_campaign.train(a2c_small_cfg(train_freq=4, n_campaigns=2), tmp_path / "a2c", A2CAgent, verbose=False)
+    run_campaign.train(small_cfg(train_freq=4, n_campaigns=2, learning_starts=10, batch_size=8), tmp_path / "dqn",
+                       DQNAgent, verbose=False)
+    assert {f for n, f in seen if n == "a2c"} == {1} and {f for n, f in seen if n == "ddqn"} == {4}
 
 
 def test_script_train_with_the_a2c_logs_its_losses(tmp_path, monkeypatch):

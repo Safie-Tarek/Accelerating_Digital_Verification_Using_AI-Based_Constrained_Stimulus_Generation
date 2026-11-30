@@ -91,6 +91,12 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint runs/campaign/train
 python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launcher questa --eval-campaigns 3
 ```
 
+**DQN / DDQN defaults = the tuned "steady" setting** (since 2026-12-01): `lr` 1e-4, `train_freq` 4, `target_sync` 1000, `buffer_capacity` 100000, `eps_decay_steps` 80000.
+- Chosen from 5 settings on the 8 blocks because it is the only one that stopped DDQN's collapses (`../docs/trial_a2c_without_baseline.md` §5.5).
+- Results before that date used `lr` 1e-3, `train_freq` 1, `target_sync` 200, buffer 10000, ε decay 30000; give them on the command line to reproduce those.
+- `train_freq` only applies to the DQN: A2C is asked after every block and learns after whole tests.
+- `gamma` (0.9) and `reward_mode` (`test`) are shared with A2C and unchanged: the plan-based runs use `--gamma 0.99 --reward-mode action`.
+
 **`BASELINE` is not one of the agent's actions** (`forbidden_blocks: [BASELINE]` in `configs/default.yaml`, team decision 2026-11-30).
 - `BASELINE` is the constrained-random recipe (70/30/10, FIFO_4) that the agents are compared against (`eval --agent baseline`). An agent that may pick it can simply copy constrained random, which is what A2C did with all 9 blocks. So by default the agents (A2C and DQN/DDQN) choose from the other 8 blocks; `RAND50` stays, as a basic random-traffic block.
 - The forbidden blocks are masked everywhere:

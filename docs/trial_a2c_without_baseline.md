@@ -214,7 +214,7 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
 | D | `train_freq` 4, lr 5e-4, ε decay **40k** | 11–21 | **1.84 / 1.96 / 1.92** | 72–100%, but 12–26% in its last checks |
 | E | `train_freq` 4, lr 5e-4, ε decay **160k** | 14–20 | 1.8 / 2.3 / 2.26 | 34–82% |
 
-**Chosen: C**, the only setting that fixes DDQN's collapses. D finds slightly better best checkpoints but keeps collapsing; a stable agent is more useful than one that only looks good through its single best checkpoint.
+**Chosen: C**, the only setting that fixes DDQN's collapses. **Adopted as the DQN default in `configs/default.yaml` (2026-12-01).** D finds slightly better best checkpoints but keeps collapsing; a stable agent is more useful than one that only looks good through its single best checkpoint.
 
 **Final evaluation** (300 unseen fake campaigns, greedy, mean of 3 seeds):
 

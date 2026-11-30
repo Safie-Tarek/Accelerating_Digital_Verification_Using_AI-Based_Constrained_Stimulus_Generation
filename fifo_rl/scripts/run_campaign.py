@@ -348,6 +348,9 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
     save_config(cfg, out / "config.yaml")
     best, best_summary, eval_rows = None, None, []
     randoms = tuple(cfg["random_blocks"] or ())
+    # A2C decides itself when to learn (after a2c_rollout_tests whole tests): it is asked after every
+    # block, so an update never falls in the middle of a test. train_freq is for the DQN.
+    learn_every = 1 if isinstance(agent, A2CAgent) else cfg["train_freq"]
     with open(out / "tests.csv", "w", newline="") as f_tests, open(out / "eval.csv", "w", newline="") as f_eval:
         tests_writer = csv.DictWriter(f_tests, fieldnames=TEST_FIELDS)
         eval_writer = csv.DictWriter(f_eval, fieldnames=EVAL_FIELDS)
@@ -399,7 +402,7 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
                     print(f"campaign {campaign:5d}  curriculum over: {', '.join(cfg['curriculum_blocks'])} allowed again")
             if cfg.get("ent_decay_campaigns") and hasattr(agent, "set_ent_coef"):
                 agent.set_ent_coef(ent_coef_at(cfg, campaign))   # entropy decay (A2C)
-            runner.run_campaign(agent, train=True, train_freq=cfg["train_freq"], on_test=lambda s, tr, ls: (
+            runner.run_campaign(agent, train=True, train_freq=learn_every, on_test=lambda s, tr, ls: (
                 tests_writer.writerow(row_for_test("train", agent.name, s, agent.epsilon, ls,
                                                    getattr(agent, "last_stats", None) if ls else None,
                                                    randoms))))
