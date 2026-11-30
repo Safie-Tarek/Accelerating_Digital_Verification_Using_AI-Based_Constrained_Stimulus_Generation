@@ -265,6 +265,78 @@ Every Questa test passed (no UVM errors), and neither agent ever played `BASELIN
 
 **Data** (git-ignored): `fifo_rl/runs/campaign/final8_questa/{baseline,a2c_seed0-2,ddqn_seed0-2}/`, `fifo_rl/runs/questa/tests/fifo_test_final8/summary.json`; per-test Questa files under `fifo_rl/runs/questa/tests/`.
 
+### 5.7 All 9 blocks again, with entropy decay (2026-12-01)
+
+**Question:** the 9-block A2C result (copies `BASELINE`) is from before entropy decay. Does the current agent still copy constrained random when `BASELINE` is allowed?
+
+**Set-up:** `--forbidden-blocks []` (all 9 blocks), entropy decay over 1,500 (the default), step-2 reward, γ 0.99, 3,000 campaigns, 3 seeds; 300 unseen fake campaigns.
+
+| Seed | `best.pt` and `last.pt`: tests / cycles | Constrained random on the same campaigns |
+|---|---|---|
+| 0 | 1.72 / 311 | 1.72 / 311 |
+| 1 | 1.73 / 314 | 1.73 / 314 |
+| 2 | 1.83 / 332 | 1.83 / 332 |
+
+All 3 seeds play `BASELINE` ×10 in every test (100% of their blocks), so the numbers equal constrained random to the decimal. Training was perfectly stable (one validation dip to 94%) and `last.pt` = `best.pt`.
+
+**What it shows:** entropy decay helps the agent **commit**, not **discover**. Here it commits even faster, to the first good-enough plan it finds, which is `BASELINE`. The three ways to treat `BASELINE`, all with the current agent and the same 300 campaigns:
+
+| `BASELINE` is… | Tests | Cycles | Plan |
+|---|---|---|---|
+| allowed from the start (this section) | 1.76 | 319 | constrained random (`BASELINE` ×10) |
+| **forbidden** (the default, §5.4) | **1.65** | **179** | its own random + directed mix |
+| hidden first, allowed later (Mohamed's curriculum, `docs/a2c_curriculum_masking.md`) | 1.01 | 78 | near-ideal directed plan, 0% random blocks |
+
+**Data** (git-ignored): `fifo_rl/runs/campaign/a2c_9blocks_decay/`.
+
+### 5.8 Exploration bonus instead of hiding blocks: novelty bonus (2026-12-01, negative result)
+
+**Question:** can the agent find the better plan **with `BASELINE` available and nobody hiding blocks**, if it is rewarded for trying new block sequences?
+
+**What it is** (branch `feat/a2c-novelty`, off by default):
+- Each chosen block adds `novelty_beta / sqrt(N)` to the reward the agent learns from.
+- N counts how often the same situation and choice happened before: the same position in the plan, the same last 2 blocks, the same block. The key is read from the state itself.
+- `BASELINE` after `BASELINE` is chosen thousands of times, so its bonus becomes tiny. Rare orders earn more, so the agent tries them.
+- The counts never reset, so every bonus only shrinks. On top of that, `novelty_beta` falls linearly to 0 over the first 1,500 campaigns (`novelty_decay_campaigns`). In the end only coverage counts.
+- A forced `END_TEST` earns no bonus. The logged coverage reward is unchanged.
+- Config: `novelty_beta`, `novelty_decay_campaigns`, `novelty_history`; tests.csv column `novelty_bonus`.
+
+**Set-up:** all 9 blocks (`BASELINE` allowed), no curriculum, entropy decay on, `novelty_beta` ∈ {0.02, 0.05, 0.1} (one new bin = 1/64 ≈ 0.016, so 0.05 ≈ 3 bins for a never-tried choice), 3 seeds each, 3,000 campaigns; 300 unseen fake campaigns.
+
+**During the bonus** it did change behaviour: in campaigns ~300–700, `BASELINE` was only 4–24% of the blocks, against 39–71% without the bonus at the same stage.
+
+**Results** (tests / cycles / share of `BASELINE` blocks):
+
+| `novelty_beta` | `best.pt` seeds 0 / 1 / 2 | `last.pt` |
+|---|---|---|
+| 0.02 | 1.68 / 287 / 88%, 1.71 / 294 / 88%, 1.85 / 327 / 95% | 100% `BASELINE` (all 3) |
+| 0.05 | 1.72 / 311 / 100%, 1.90 / 311 / 79%, 1.73 / 298 / 88% | 80–100% `BASELINE` |
+| 0.1 | 1.72 / 311 / 100%, 1.73 / 314 / 100%, 1.68 / 289 / 88% | 80–100% `BASELINE` |
+| *No bonus (§5.7)* | *1.76 / 319 / 100%* | |
+| *Curriculum* | *1.01 / 78 / 0%* | |
+
+Every learned plan is `BASELINE` ×10, or `BASELINE` with an occasional `WRITE` or `RAND50`: constrained random again, at best a few percent fewer cycles. While the bonus was active, greedy validation also dropped repeatedly (up to campaign 1,500).
+
+**The key finding:** in all 9 runs, **exploration never found a good directed plan, not even once.** Of the 7,000+ training campaigns that closed coverage in one test, **zero** used only directed blocks. So the agent did not forget a good plan; it never found one. That also means **self-imitation learning would not help here**: it can only reinforce a good plan that exploration found at least once.
+
+**Why it fails:**
+1. **A needle in a haystack.** The directed plan needs ~10 blocks in a specific order. The bonus makes each step a little more adventurous, but hitting that exact sequence by chance is very unlikely.
+2. **The reward favours `BASELINE` at every single step.** Step 2 credits each block with the new bins it covers. Early in a test, one `BASELINE` block (write + read + reset at once) covers more bins than any single directed block. So step by step `BASELINE` looks better, and the directed plan only wins as a whole sequence. A step-by-step learner keeps choosing `BASELINE`.
+
+**Why the curriculum works instead:** with `BASELINE` and `RAND50` hidden, directed blocks are the only option, so the per-block reward leads the agent step by step to the directed plan. Once learned, it earns more in total, so the agent keeps it when the random blocks come back.
+
+**Lessons for the report:**
+- Here, the problem is not only exploration: the per-block reward itself points to `BASELINE` at every step. An exploration bonus alone cannot fix that.
+- Curriculum learning (simple building blocks first, shortcuts later) is the approach that worked, and it is a standard RL idea, not only "hiding the answer".
+- **Future work:** a reward that credits a whole test's plan rather than each block (attacks reason 2 directly; changes the shared reward); curiosity methods for bigger state spaces (RND); self-imitation once exploration can find the good plan at least once.
+
+**Data** (git-ignored): `fifo_rl/runs/campaign/a2c_novelty/beta{0.02,0.05,0.1}_seed{0,1,2}/` and `evalfake300_beta*_{best,last}_seed*/`. Reproduce one run:
+
+```bash
+python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --forbidden-blocks "[]" \
+       --novelty-beta 0.05 --seed 0 --out runs/campaign/a2c_novelty/beta0.05_seed0
+```
+
 ## 6. Trial 2: without `BASELINE` and `RAND50`
 
 **Idea:** in Trial 1 the agent first fell back on `RAND50` ×10, the next "random traffic" block. With `RAND50` also removed, no random block remains that can be repeated. `RESET_TRAFFIC` is random, but reset is held all the time, so the FIFO stays empty. Every other block is directed. The ideal 1-test plan (`WRITE IDLE READ WRITE_READ IDLE WRITE WRITE_READ IDLE RESET_TRAFFIC`) only uses blocks that are still allowed.
@@ -342,6 +414,8 @@ ideal:      WRITE IDLE READ WRITE_READ IDLE WRITE WRITE_READ IDLE RESET_TRAFFIC 
 7. **The action set matters as much as the algorithm.** The same A2C, settings and reward went from "copies constrained random" (all 9 actions) to "cheaper random mix" (no `BASELINE`) to "near-ideal directed test" (no `BASELINE`, no `RAND50`). Random blocks are a shortcut that gives a weak learning signal; directed blocks give a clean one.
 8. **Cost of the harder action set: slower learning.** 1,600–2,500 campaigns to the first 1-test plan (vs ~500 to a stable `BASELINE` plan), with 0% greedy closure for the first 600–1,200 campaigns. Training took ~2 hours per seed on CPU.
 9. **Keep the mask at evaluation.** A forbidden block's score is never trained, so without the mask at evaluation the agent can still sample it (it did, in 1–10% of blocks, §5.2 note).
+10. **With `BASELINE` available, the agent copies constrained random, whatever we tune** (§5.7, §5.8). Entropy decay makes it commit faster to that copy. A novelty bonus makes it explore other sequences for a while, but it never finds the directed plan and goes back to `BASELINE`. The per-block reward favours `BASELINE` at every step, so the problem is not only exploration.
+11. **Curriculum learning is what works** (`docs/a2c_curriculum_masking.md`): directed blocks first, random blocks later. The agent then keeps the near-ideal directed plan (1 Questa run, 77 cycles) even when `BASELINE` is allowed again.
 
 ## 8. Is this really a better result? (honest assessment)
 

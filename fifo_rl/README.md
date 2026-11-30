@@ -199,6 +199,12 @@ agent.save(path);  A2CAgent.load(path)     # one file; load refuses a DQN checkp
 - **What it does:** the bonus falls linearly from `ent_coef` to `ent_coef_end` over the first `ent_decay_campaigns` training campaigns. The agent explores first, then commits to its plan, so the greedy plan is the plan it really plays.
 - **How:** `train()` sets it before each campaign (`A2CAgent.set_ent_coef`). The value is logged per training test (`tests.csv` column `ent_coef`) and saved in the checkpoint.
 
+**Novelty bonus** (`novelty_beta` > 0; off by default, an experiment).
+- **What it does:** each chosen block adds `novelty_beta / sqrt(N)` to the reward A2C learns from. N counts how often the same (position in the plan, last `novelty_history` blocks, block) was chosen. Rare block orders earn more, so the agent tries them.
+- **Schedule:** `novelty_beta` falls to 0 over `novelty_decay_campaigns` (default 1500).
+- **What it leaves alone:** a forced `END_TEST` earns no bonus, and the logged coverage reward is unchanged. The mean bonus per update is logged (`tests.csv` column `novelty_bonus`).
+- **Result: it did not work here.** With `BASELINE` allowed, the agents went back to constrained random once the bonus was gone, and exploration never found the directed plan (`../docs/trial_a2c_without_baseline.md` §5.8).
+
 **Running it** (`scripts/run_campaign.py`, from `fifo_rl/`):
 
 ```bash
