@@ -73,10 +73,10 @@ VALIDATION_SEED_OFFSET = 1000
 EVAL_SEED_OFFSET = 2000
 TEST_FIELDS = ("phase", "agent", "reward_mode", "campaign", "test", "seed", "n_blocks", "actions", "forced_end",
                "cycles", "new_bins", "block_new_bins", "total_bins", "reward", "passed", "sim_time", "report_time",
-               "wall_time", "epsilon", "loss", "policy_loss", "value_loss", "entropy", "n_random_blocks")
+               "wall_time", "epsilon", "loss", "policy_loss", "value_loss", "entropy", "ent_coef", "n_random_blocks")
 EVAL_FIELDS = ("campaign", "step", "epsilon", "closure_rate", "tests_used_mean", "tests_to_close_mean",
                "tests_charged_mean", "cycles_per_campaign_mean", "return_mean", "random_block_share", "best")
-A2C_STATS = ("policy_loss", "value_loss", "entropy")  # A2CAgent.last_stats keys logged per training test
+A2C_STATS = ("policy_loss", "value_loss", "entropy", "ent_coef")  # A2CAgent.last_stats keys logged per training test
 # settings a resumed agent keeps from its checkpoint unless the user gives them (see the module doc)
 RESUMABLE_KEYS = ("lr", "gamma", "batch_size", "learning_starts", "target_sync", "grad_clip", "buffer_capacity",
                   "eps_schedule", "eps_start", "eps_end", "eps_decay_steps")
@@ -293,6 +293,22 @@ def forbidden_ids(cfg):
     return block_ids(cfg, "forbidden_blocks")
 
 
+def ent_coef_at(cfg, campaign):
+    """Entropy decay (A2C).
+
+    Input:  the config, the number of training campaigns done.
+    Output: the entropy bonus for the next campaign.
+    Logic:  linear from ent_coef to ent_coef_end over the first ent_decay_campaigns campaigns, then
+            ent_coef_end; ent_decay_campaigns 0 = off (ent_coef all the way).
+    """
+    start, end, n = cfg["ent_coef"], cfg.get("ent_coef_end", cfg["ent_coef"]), cfg.get("ent_decay_campaigns", 0)
+    if not n:
+        return start
+    if start < 0 or end < 0:
+        raise SystemExit(f"ent_coef and ent_coef_end must be >= 0, got {start} and {end}")
+    return start + (end - start) * min(campaign / n, 1.0)
+
+
 def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, explicit=()):
     """Train on campaigns; greedy validation every eval_every campaigns.
 
@@ -307,8 +323,8 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
             the switch best.pt / summary.json are kept as best_phase1.pt / summary_phase1.json and
             the best score restarts: the final best.pt is chosen only among agents that may use
             every block, so it never is a checkpoint that was not allowed to play BASELINE.
-            forbidden_blocks (A2C only) are masked during the whole training, in both phases: for
-            experiments with a smaller block set (e.g. without RESET_TRAFFIC).
+            forbidden_blocks (A2C and DQN/DDQN; default [BASELINE]) are masked during the whole
+            training, in both phases, and saved in the checkpoint: the agent's block set.
     """
     out = Path(out)
     if resume is not None and Path(resume).resolve().parent == out.resolve():
@@ -326,7 +342,8 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
     phase1, always = curriculum_ids(cfg), forbidden_ids(cfg)
     if phase1 or always:
         if not hasattr(agent, "set_forbidden"):
-            raise SystemExit("curriculum_campaigns / forbidden_blocks need --agent a2c (only A2C can mask blocks)")
+            raise SystemExit(f"curriculum_campaigns / forbidden_blocks: agent {agent.name!r} cannot mask blocks "
+                             "(use --agent a2c or dqn, or --forbidden-blocks [])")
         agent.set_forbidden(phase1 + always)
     save_config(cfg, out / "config.yaml")
     best, best_summary, eval_rows = None, None, []
@@ -380,6 +397,8 @@ def train(cfg, out, agent_cls, launcher_kind="fake", verbose=True, resume=None, 
                 best, best_summary = None, None
                 if verbose:
                     print(f"campaign {campaign:5d}  curriculum over: {', '.join(cfg['curriculum_blocks'])} allowed again")
+            if cfg.get("ent_decay_campaigns") and hasattr(agent, "set_ent_coef"):
+                agent.set_ent_coef(ent_coef_at(cfg, campaign))   # entropy decay (A2C)
             runner.run_campaign(agent, train=True, train_freq=cfg["train_freq"], on_test=lambda s, tr, ls: (
                 tests_writer.writerow(row_for_test("train", agent.name, s, agent.epsilon, ls,
                                                    getattr(agent, "last_stats", None) if ls else None,

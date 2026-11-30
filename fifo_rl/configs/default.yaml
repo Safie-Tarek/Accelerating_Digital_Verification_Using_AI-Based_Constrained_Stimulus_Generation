@@ -53,6 +53,10 @@ a2c_lr: 7.0e-4            # Adam learning rate, one optimizer for both networks
 a2c_grad_clip: 0.5        # gradient norm is cut to this size in every update
 vf_coef: 0.5              # weight of the critic's loss
 ent_coef: 0.01            # weight of the entropy bonus (keeps the policy from settling too early)
+ent_coef_end: 0.0         # entropy decay: the bonus goes linearly from ent_coef to ent_coef_end over the
+ent_decay_campaigns: 1500 #   first ent_decay_campaigns training campaigns, then stays at ent_coef_end, so
+                          #   the policy can commit to its plan and greedy play matches it. 0 = off (constant,
+                          #   as in the results before 2026-11-30). 1500 of 3000: docs/trial_a2c_without_baseline.md §5.4
 gae_lambda: 0.95          # GAE lambda (1.0 = plain discounted return)
 a2c_rollout_tests: 4      # whole tests (each ends with END_TEST) per update
 a2c_normalize_adv: true   # normalize advantages (only in rollouts of 8 or more transitions)
@@ -60,8 +64,11 @@ curriculum_campaigns: 0   # idea F, curriculum masking (A2C only): the first thi
                           #   curriculum_blocks (masked in acting and learning, also in their validation), then
                           #   they are allowed again. 0 = off. Works: 3000 of 5000 (1000 was too short)
 curriculum_blocks: [BASELINE, RAND50]   # the blocks forbidden during the first phase
-forbidden_blocks: []      # A2C only: blocks forbidden during the WHOLE training (both phases), e.g.
-                          #   [RESET_TRAFFIC] to test the curriculum's random fallback
+forbidden_blocks: [BASELINE]   # blocks the agent may never choose, during the WHOLE training (both phases),
+                          #   for A2C and DQN/DDQN; saved in the checkpoint, so eval plays with the same set.
+                          #   BASELINE is the constrained-random recipe the agents are compared against
+                          #   (eval --agent baseline), so it is not one of the agent's actions (team
+                          #   decision 2026-11-30). [] = all 9 blocks, as in the results before that date.
 
 # real Questa (fifo_rl/launchers/questa_launcher.py)
 questa_bin: ""            # folder of vsim/vcover/vlib/vlog; "" = on PATH

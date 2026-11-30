@@ -17,6 +17,12 @@ Learning target for one remembered turn (s, a, r, s', done):
 DDQN lets the online net pick the next action and the target net score it; plain DQN lets the
 target net do both, which tends to over-estimate scores. cfg["double"] chooses.
 
+Forbidden blocks (forbidden_blocks / curriculum_blocks, set by scripts/run_campaign.py, the same
+rule as A2CAgent.set_forbidden): set_forbidden(ids) removes those actions everywhere: greedy
+choice, the random exploration draw, and the next-state action of the learning target (DDQN's
+argmax, DQN's max), so a never-trained score can never leak into a target. They are saved in the
+checkpoint, so a checkpoint is always played with the actions it was trained with.
+
 Settings come from the config (configs/default.yaml): hidden, lr, gamma, batch_size,
 learning_starts, target_sync, grad_clip, double. train.py decides how often learn() is called
 (train_freq); this file counts env steps (observe) and gradient steps (learn) itself.
@@ -27,6 +33,9 @@ import torch
 from torch import nn
 
 from fifo_rl.agents.networks import QNetwork
+from fifo_rl.plan.actions import END_TEST_ID
+
+MASKED_Q = -1e9  # score given to a forbidden action: never the best one
 
 
 class DQNAgent:
@@ -57,6 +66,30 @@ class DQNAgent:
         self.loss_fn = nn.SmoothL1Loss()  # Huber: like squared error for small errors, linear for big ones
         self.steps = 0    # turns seen by observe()
         self.updates = 0  # gradient steps done by learn()
+        self.forbidden = ()                      # action ids never chosen (set_forbidden); () = none
+        self.allowed = np.arange(n_actions)      # the others, for the exploration draw
+
+    def set_forbidden(self, ids):
+        """Input: action ids to remove from now on (() = allow everything again).
+        Output: nothing.
+        Logic:  checks the ids (in range; END_TEST may not be forbidden: every plan has to end),
+                keeps them sorted, and keeps the list of allowed actions for exploration.
+        """
+        ids = tuple(sorted({int(i) for i in ids}))
+        if any(not 0 <= i < self.n_actions for i in ids):
+            raise ValueError(f"forbidden action ids must be 0..{self.n_actions - 1}, got {ids}")
+        if END_TEST_ID in ids and END_TEST_ID < self.n_actions:
+            raise ValueError("END_TEST cannot be forbidden: every plan has to end")
+        self.forbidden = ids
+        self.allowed = np.array([a for a in range(self.n_actions) if a not in ids])
+
+    def _masked(self, scores):
+        """Input: scores (..., n_actions), numpy or torch. Output: the same with forbidden actions at MASKED_Q."""
+        if not self.forbidden:
+            return scores
+        scores = scores.clone() if torch.is_tensor(scores) else np.array(scores, copy=True)
+        scores[..., list(self.forbidden)] = MASKED_Q
+        return scores
 
     @property
     def name(self):
@@ -89,13 +122,16 @@ class DQNAgent:
         """Choose the next action.
 
         Input:  state, one state vector; greedy, True = never explore (evaluation).
-        Output: an action id 0 .. n_actions-1.
-        Logic:  with chance epsilon (only when not greedy) a uniformly random action, so the agent
-                keeps trying things; otherwise the action with the highest score.
+        Output: an action id 0 .. n_actions-1, never a forbidden one.
+        Logic:  with chance epsilon (only when not greedy) a uniformly random allowed action, so the
+                agent keeps trying things; otherwise the allowed action with the highest score.
+                Without forbidden actions the random draw is exactly as before (same seeds, same runs).
         """
         if not greedy and self.rng.random() < self.epsilon:
-            return int(self.rng.integers(self.n_actions))
-        return int(np.argmax(self.q_values(state)))
+            if not self.forbidden:
+                return int(self.rng.integers(self.n_actions))
+            return int(self.rng.choice(self.allowed))
+        return int(np.argmax(self._masked(self.q_values(state))))
 
     def observe(self, s, a, r, s2, done):
         """Remember one turn.
@@ -116,14 +152,15 @@ class DQNAgent:
         Output: a tensor (B,) with y = r + gamma * (1 - done) * value of the next state.
         Logic:  DDQN: the online net picks the best next action, the target net gives its score.
                 DQN: the target net's highest score. done = 1 means no next state, so only r.
+                Forbidden actions are never the next action (their scores are never trained).
         """
         with torch.no_grad():
             next_target = self.target(next_states)
             if self.cfg["double"]:
-                best = self.online(next_states).argmax(dim=1, keepdim=True)
+                best = self._masked(self.online(next_states)).argmax(dim=1, keepdim=True)
                 next_value = next_target.gather(1, best).squeeze(1)
             else:
-                next_value = next_target.max(dim=1).values
+                next_value = self._masked(next_target).max(dim=1).values
             return rewards + self.cfg["gamma"] * (1.0 - dones) * next_value
 
     def learn(self):
@@ -170,7 +207,8 @@ class DQNAgent:
         Input:  path of the .pt file.
         Output: nothing.
         Logic:  one dict with everything needed to rebuild the agent without the config file:
-                cfg, sizes, seed, both counters, both networks and the optimizer state.
+                cfg, sizes, seed, both counters, the forbidden actions, both networks and the
+                optimizer state.
         """
         torch.save({
             "agent": self.name,
@@ -180,6 +218,7 @@ class DQNAgent:
             "seed": self.seed,
             "steps": self.steps,
             "updates": self.updates,
+            "forbidden": list(self.forbidden),
             "online": self.online.state_dict(),
             "target": self.target.state_dict(),
             "optimizer": self.optimizer.state_dict(),
@@ -203,4 +242,5 @@ class DQNAgent:
         agent.optimizer.load_state_dict(data["optimizer"])
         agent.steps = data["steps"]
         agent.updates = data["updates"]
+        agent.set_forbidden(data.get("forbidden", ()))   # older checkpoints: nothing forbidden
         return agent

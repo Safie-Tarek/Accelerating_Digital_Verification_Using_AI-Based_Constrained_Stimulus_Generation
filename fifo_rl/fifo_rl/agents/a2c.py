@@ -35,6 +35,11 @@ One update (learn):
     loss        = policy_loss + vf_coef * value_loss - ent_coef * entropy
     backpropagate, cut the gradient norm to a2c_grad_clip, one Adam step, empty the rollout
 
+Entropy decay: ent_coef is the bonus at the start. scripts/run_campaign.py lowers it during
+training with set_ent_coef() (ent_coef -> ent_coef_end over ent_decay_campaigns), so the policy
+first explores and later commits: with a constant bonus a needed block can stay everywhere the
+second choice (probability ~0.3), which sampled play uses but greedy play never picks.
+
 Settings come from the config: a2c_hidden, a2c_lr, gamma, gae_lambda, vf_coef, ent_coef,
 a2c_grad_clip, a2c_rollout_tests, a2c_normalize_adv.
 """
@@ -100,6 +105,7 @@ class A2CAgent:
         self.steps = 0      # transitions seen by observe()
         self.updates = 0    # updates done by learn()
         self.last_stats = {}
+        self.ent_coef = float(self.cfg["ent_coef"])   # the entropy bonus now (lowered by set_ent_coef)
         self.forbidden = ()  # block ids masked in every state (idea F); () = none
 
     def set_forbidden(self, ids):
@@ -111,6 +117,12 @@ class A2CAgent:
         if END_TEST_ID in ids:
             raise ValueError("END_TEST cannot be forbidden: every plan has to end")
         self.forbidden = ids
+
+    def set_ent_coef(self, value):
+        """Input: the entropy bonus to use from now on (>= 0). Output: nothing."""
+        if value < 0:
+            raise ValueError(f"ent_coef must be >= 0, got {value}")
+        self.ent_coef = float(value)
 
     @property
     def name(self):
@@ -219,7 +231,7 @@ class A2CAgent:
         entropy = policy.entropy().mean()
         policy_loss = -(log_probs * advantages).mean()
         value_loss = ((returns - values) ** 2).mean()
-        loss = policy_loss + self.cfg["vf_coef"] * value_loss - self.cfg["ent_coef"] * entropy
+        loss = policy_loss + self.cfg["vf_coef"] * value_loss - self.ent_coef * entropy
 
         self.optimizer.zero_grad()
         loss.backward()
@@ -229,7 +241,8 @@ class A2CAgent:
 
         self.updates += 1
         self.last_stats = {"policy_loss": float(policy_loss.item()), "value_loss": float(value_loss.item()),
-                           "entropy": float(entropy.item()), "n_transitions": len(batch.actions)}
+                           "entropy": float(entropy.item()), "n_transitions": len(batch.actions),
+                           "ent_coef": self.ent_coef}
         self.rollout.clear()
         return float(loss.item())
 
@@ -252,6 +265,7 @@ class A2CAgent:
             "steps": self.steps,
             "updates": self.updates,
             "forbidden": list(self.forbidden),
+            "ent_coef": self.ent_coef,
             "actor": self.actor.state_dict(),
             "critic": self.critic.state_dict(),
             "optimizer": self.optimizer.state_dict(),
@@ -277,4 +291,5 @@ class A2CAgent:
         agent.steps = data["steps"]
         agent.updates = data["updates"]
         agent.set_forbidden(data.get("forbidden", ()))   # checkpoints from before idea F: none
+        agent.set_ent_coef(data.get("ent_coef", agent.cfg["ent_coef"]))   # before entropy decay: constant
         return agent

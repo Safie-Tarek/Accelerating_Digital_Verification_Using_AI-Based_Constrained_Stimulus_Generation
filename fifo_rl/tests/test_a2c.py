@@ -136,7 +136,7 @@ def test_observe_counts_and_learn_waits_for_whole_tests():
     observe_test(agent, [WRITE])
     loss = agent.learn()
     assert isinstance(loss, float) and agent.updates == 1 and len(agent.rollout) == 0
-    assert set(agent.last_stats) == {"policy_loss", "value_loss", "entropy", "n_transitions"}
+    assert set(agent.last_stats) == {"policy_loss", "value_loss", "entropy", "n_transitions", "ent_coef"}
     assert agent.last_stats["n_transitions"] == 5
 
 
@@ -307,3 +307,26 @@ def test_gradient_is_clipped():
     grads = [p.grad for p in list(agent.actor.parameters()) + list(agent.critic.parameters())]
     total_norm = torch.norm(torch.stack([torch.norm(g) for g in grads])).item()
     assert total_norm <= 0.5 + 1e-4
+
+
+# --- entropy decay (ent_coef -> ent_coef_end over ent_decay_campaigns) ---------------------------
+
+def test_ent_coef_is_used_in_the_loss_and_logged():
+    a, b = make_agent(seed=1), make_agent(seed=1)
+    b.set_ent_coef(0.0)
+    for agent in (a, b):
+        for t in range(4):
+            s = real_state(0)
+            agent.observe(s, END_TEST_ID, 0.1 * t, s, False)
+    la, lb = a.learn(), b.learn()
+    assert a.last_stats["ent_coef"] == 0.01 and b.last_stats["ent_coef"] == 0.0
+    assert la == pytest.approx(lb - 0.01 * a.last_stats["entropy"], abs=1e-5)   # only the bonus differs
+
+
+def test_ent_coef_is_saved_and_negative_refused(tmp_path):
+    agent = make_agent()
+    agent.set_ent_coef(0.003)
+    agent.save(tmp_path / "a.pt")
+    assert A2CAgent.load(tmp_path / "a.pt").ent_coef == pytest.approx(0.003)
+    with pytest.raises(ValueError):
+        agent.set_ent_coef(-0.1)

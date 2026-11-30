@@ -101,8 +101,11 @@ def test_checkpoint_from_before_the_curriculum_loads_with_nothing_forbidden(tmp_
 # ---------- the two training phases ----------
 
 def small_cfg(**kw):
+    """forbidden_blocks [] here: these tests check the curriculum's phases on all 9 blocks (the
+    project default forbids BASELINE, see test_default_forbids_baseline)."""
     return load_config(overrides={"n_campaigns": 8, "eval_every": 2, "eval_campaigns": 3, "campaign_budget": 4,
-                                  "reward_mode": "action", "gamma": 0.99, "a2c_hidden": [16, 16], **kw})
+                                  "reward_mode": "action", "gamma": 0.99, "a2c_hidden": [16, 16],
+                                  "forbidden_blocks": [], **kw})
 
 
 def rows(path):
@@ -169,6 +172,7 @@ def test_forbidden_blocks_without_a_curriculum(tmp_path, monkeypatch):
 
 def test_forbidden_blocks_need_a2c_and_real_names(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delattr(StubAgent, "set_forbidden")   # an agent that cannot mask blocks
     with pytest.raises(SystemExit, match="a2c"):
         run_campaign.train(small_cfg(forbidden_blocks=["RESET"]), tmp_path / "stub", StubAgent, verbose=False)
     with pytest.raises(SystemExit, match="forbidden_blocks"):
@@ -178,9 +182,100 @@ def test_forbidden_blocks_need_a2c_and_real_names(tmp_path, monkeypatch):
 
 def test_curriculum_needs_a2c_and_real_block_names(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delattr(StubAgent, "set_forbidden")   # an agent that cannot mask blocks
     with pytest.raises(SystemExit, match="a2c"):
         run_campaign.train(small_cfg(curriculum_campaigns=2), tmp_path / "stub", StubAgent, verbose=False)
     for names in (["END_TEST"], ["NOPE"], []):
         with pytest.raises(SystemExit, match="curriculum_blocks"):
             run_campaign.curriculum_ids(small_cfg(curriculum_campaigns=2, curriculum_blocks=names))
     assert run_campaign.curriculum_ids(small_cfg()) == ()                       # off by default
+
+
+# ---------- BASELINE is not one of the agent's actions (default, 2026-11-30) ----------
+
+def test_default_forbids_baseline():
+    assert run_campaign.forbidden_ids(load_config()) == (ACTION_INDEX["BASELINE"],)
+
+
+@pytest.mark.parametrize("double", [True, False])
+def test_dqn_never_plays_a_forbidden_block(tmp_path, monkeypatch, double):
+    """Default config (BASELINE forbidden): never played in training (exploration included) or
+    validation, saved in the checkpoint, and a loaded agent keeps it."""
+    from fifo_rl.agents.dqn import DQNAgent
+    monkeypatch.chdir(tmp_path)
+    cfg = load_config(overrides={"n_campaigns": 4, "eval_every": 2, "eval_campaigns": 3, "campaign_budget": 4,
+                                 "learning_starts": 10, "batch_size": 8, "eps_decay_steps": 10_000,
+                                 "double": double})
+    run_campaign.train(cfg, tmp_path / "out", DQNAgent, verbose=False)
+    tests = rows(tmp_path / "out" / "tests.csv")
+    assert tests and not any("BASELINE" in r["actions"] for r in tests)
+    assert any(r["loss"] for r in tests)                                         # it did learn
+    baseline = ACTION_INDEX["BASELINE"]
+    agent = DQNAgent.load(tmp_path / "out" / "best.pt")
+    assert agent.forbidden == (baseline,)
+    states = np.random.default_rng(0).random((50, agent.state_dim), dtype=np.float32)
+    assert all(agent.act(s, greedy=True) != baseline for s in states)
+
+
+def test_dqn_forbidden_action_is_never_the_learning_targets_next_action():
+    """The next-state action in the DDQN / DQN target skips forbidden actions, even when their
+    (never trained) score is the highest."""
+    import torch
+    from fifo_rl.agents.dqn import DQNAgent
+    for double in (True, False):
+        agent = DQNAgent(4, 3, load_config(overrides={"hidden": [8], "double": double, "gamma": 1.0}), seed=0)
+        with torch.no_grad():                         # scores: action 0 -> 100 (forbidden), 1 -> 1, 2 -> 0
+            for net in (agent.online, agent.target):
+                last = net.layers[-1]
+                last.weight.zero_()
+                last.bias.copy_(torch.tensor([100.0, 1.0, 0.0]))
+        agent.set_forbidden((0,))
+        y = agent.td_target(torch.zeros(2), torch.zeros(2, 4), torch.zeros(2))
+        assert torch.allclose(y, torch.ones(2))      # value of action 1, not the forbidden 100
+        agent.set_forbidden(())
+        assert torch.allclose(agent.td_target(torch.zeros(1), torch.zeros(1, 4), torch.zeros(1)),
+                              torch.tensor([100.0]))
+
+
+def test_dqn_exploration_without_forbidden_blocks_is_unchanged():
+    """No forbidden blocks: the same seed gives exactly the same random actions as before."""
+    from fifo_rl.agents.dqn import DQNAgent
+    from fifo_rl.agents.schedules import make_schedule
+    cfg = load_config(overrides={"eps_start": 1.0, "eps_end": 1.0})
+    a = DQNAgent(93, 9, cfg, epsilon_schedule=make_schedule(cfg), seed=3)
+    expected = np.random.default_rng(3)
+    for _ in range(30):
+        expected.random()
+        assert a.act(np.zeros(93, np.float32)) == int(expected.integers(9))
+
+
+def test_dqn_checkpoint_keeps_the_forbidden_blocks(tmp_path):
+    from fifo_rl.agents.dqn import DQNAgent
+    agent = DQNAgent(93, 9, load_config(), seed=0)
+    agent.set_forbidden((ACTION_INDEX["BASELINE"], ACTION_INDEX["RAND50"]))
+    agent.save(tmp_path / "a.pt")
+    assert DQNAgent.load(tmp_path / "a.pt").forbidden == tuple(sorted((ACTION_INDEX["BASELINE"], ACTION_INDEX["RAND50"])))
+    with pytest.raises(ValueError, match="END_TEST"):
+        agent.set_forbidden((END_TEST_ID,))
+
+
+# ---------- entropy decay ----------
+
+def test_ent_coef_schedule():
+    cfg = load_config(overrides={"ent_coef": 0.01, "ent_coef_end": 0.0, "ent_decay_campaigns": 100})
+    assert [run_campaign.ent_coef_at(cfg, c) for c in (0, 50, 100, 500)] == pytest.approx([0.01, 0.005, 0.0, 0.0])
+    default = load_config()
+    assert default["ent_decay_campaigns"] == 1500 and default["ent_coef_end"] == 0.0     # on by default (§5.4)
+    off = load_config(overrides={"ent_decay_campaigns": 0})
+    assert run_campaign.ent_coef_at(off, 2000) == off["ent_coef"]                         # 0 = constant bonus
+
+
+def test_training_lowers_the_entropy_bonus(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    out = tmp_path / "out"
+    run_campaign.train(small_cfg(n_campaigns=6, a2c_rollout_tests=1, ent_coef=0.02, ent_coef_end=0.0,
+                                 ent_decay_campaigns=4), out, A2CAgent, verbose=False)
+    used = {int(r["campaign"]): float(r["ent_coef"]) for r in rows(out / "tests.csv")
+            if r["phase"] == "train" and r["ent_coef"]}
+    assert used[0] == pytest.approx(0.02) and used[2] == pytest.approx(0.01) and used[5] == pytest.approx(0.0)
+    assert A2CAgent.load(out / "last.pt").ent_coef == pytest.approx(0.0)

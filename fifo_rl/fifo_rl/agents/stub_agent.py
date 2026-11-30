@@ -34,7 +34,14 @@ class StubAgent:
     def epsilon(self):
         return self.epsilon_schedule.value(self.steps) if self.epsilon_schedule is not None else 1.0
 
+    def set_forbidden(self, ids):
+        """Input: action ids never to play (forbidden_blocks). Output: nothing."""
+        self.allowed = [a for a in range(self.n_actions) if a not in set(ids)]
+
     def act(self, state, greedy=False):
+        allowed = getattr(self, "allowed", None)
+        if allowed is not None and len(allowed) < self.n_actions:
+            return int(self.rng.choice(allowed))
         return int(self.rng.integers(self.n_actions))
 
     def observe(self, s, a, r, s2, done):

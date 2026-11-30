@@ -144,9 +144,59 @@ Same checkpoints, same 300 unseen campaigns, played by sampling instead of greed
 ### 5.3 Possible fixes (easiest first)
 
 1. **Validate and evaluate with sampled play** for this variant. `train()` validates greedily today; letting validation sample (with fixed seeds, so it stays repeatable) is a small change. `best.pt` would then no longer depend on which block happens to be on top. Tested in §5.2: it works.
-2. **Make the policy commit before greedy play.** Decay `ent_coef` from 0.01 to 0 over training, or train longer, so the policy becomes confident and `RESET_TRAFFIC` becomes the top choice where it is needed. Then greedy play works too.
+2. **Make the policy commit before greedy play.** Decay `ent_coef` from 0.01 to 0 over training, or train longer, so the policy becomes confident and `RESET_TRAFFIC` becomes the top choice where it is needed. Then greedy play works too. **Implemented and tested: §5.4.**
 3. **Smoother updates.** A lower `a2c_lr` (3e-4) or more tests per update (`a2c_rollout_tests` 8) moves the probabilities less per update, so there are fewer flips. Already part of the planned sweep.
 4. **Reward / curriculum** (bigger change, team decision). For example, a bonus for closing within the current test would make the agent place `RESET_TRAFFIC` on purpose instead of by chance.
+
+### 5.4 Fix 2 tried: entropy decay (2026-11-30)
+
+**What it is (in simple words).** The entropy bonus (`ent_coef`) rewards the agent for keeping its probabilities spread out. That is useful early (it keeps exploring), but with a constant bonus the agent never becomes certain: `RESET_TRAFFIC` stays the second choice at ~30% everywhere, so sampled play uses it and greedy play never does (§5.1). Entropy decay lowers the bonus during training, from `ent_coef` (0.01) to `ent_coef_end` (0) over the first `ent_decay_campaigns` campaigns. The agent explores first, then is free to commit, so its top choices become its real plan.
+
+**Implementation** (branch `feat/a2c-curriculum`): config keys `ent_coef_end` and `ent_decay_campaigns` (0 = off), `A2CAgent.set_ent_coef()`, set by `train()` before every campaign. The value is logged per test (`ent_coef` column) and saved in the checkpoint. README, "Entropy decay".
+
+**Set-up:** the project's new default block set (8 blocks, `BASELINE` forbidden, `RAND50` kept), step-2 reward, γ 0.99, 3,000 campaigns, 3 seeds. Two schedules: decay over 1,500 or 2,000 campaigns. Evaluated on 300 unseen fake campaigns, greedy and sampled, `best.pt` and `last.pt`.
+
+**Results** (mean of 3 seeds; every evaluation closed 100% of campaigns except one sampled run at 99.3%):
+
+| | `best.pt` greedy: tests / cycles | `last.pt` greedy | `best.pt` sampled | `last.pt` sampled |
+|---|---|---|---|---|
+| Constant bonus (Trial 1, §3 / §5.2) | 1.80 / 194 | 2.09 / 225 (99.9% closed) | 2.18 / 227 | 1.87 / 202 |
+| **Decay over 1,500** | **1.65 / 179** | 2.33 / 249 | 1.98 / 214 | 2.41 / 257 |
+| Decay over 2,000 | 1.74 / 192 | 2.13 / 231 | 2.11 / 233 | 2.22 / 239 |
+| *Constrained random (`BASELINE` ×10)* | *1.76 / 319* | | | |
+
+Per seed, `best.pt` greedy: decay 1,500: 1.66 / 180, 1.61 / 175, 1.68 / 182; decay 2,000: 1.73 / 193, 1.72 / 185, 1.78 / 198.
+
+**Stability of greedy validation** (closure below 100% after the first 100%):
+
+| Run | Before the bonus reached 0 | After |
+|---|---|---|
+| Constant bonus (Trial 1) | 0% several times | 0% still at campaign 1,600 (seed 1), 84% at 2,300 (seed 2) |
+| Decay 1,500, seed 0 | 0% at 800–1,200 | 82–98% four times, never 0% |
+| Decay 1,500, seed 1 | 0% until 1,500 (first 100% only then) | none |
+| Decay 1,500, seed 2 | 0% six times | none after 1,600 |
+| Decay 2,000, seed 0 | 0% at 1,200 | none after 1,700 (98%) |
+| Decay 2,000, seed 1 | 0% at 1,100 | none after 1,900 (96%) |
+| Decay 2,000, seed 2 | 0% at 500–1,000 | none |
+
+**Plans learned** (greedy, first test, identical in all 300 campaigns): all 6 runs found the same recipe as Trial 1, now with `RESET_TRAFFIC` placed on purpose, e.g. `RAND50 WRITE RAND50 RESET_TRAFFIC` repeated (decay 2,000 seed 1). About 60–65% of the blocks are `RAND50` in `best.pt`, ~79% in `last.pt`.
+
+**What it shows:**
+1. **The greedy collapse is fixed once the bonus is low.** After the decay ended, no run dropped to 0% again; the worst check was 82%. With a constant bonus, drops to 0% kept happening until the end. The policy commits, so the greedy plan is the plan the agent really plays: at the end, greedy and sampled give almost the same numbers (e.g. decay 1,500 `last.pt`: 2.33 vs 2.41 tests).
+2. **Best 8-block A2C so far.** Decay 1,500 `best.pt`: **1.65 tests, 179 cycles**. Constrained random needs 1.76 tests and 319 cycles, so A2C now beats it on both, by ~6% on tests and ~44% on cycles. All 3 seeds are within 0.07 tests of each other.
+3. **Not fixed: `last.pt` is worse than `best.pt`** (2.1–2.3 vs 1.65–1.74 tests), though it still closes 100%. The first test is the same plan; the difference is in the follow-up tests, where the final policy uses more `RAND50` (~79% of blocks) and needs more of them. Once the bonus is 0, the agent stops exploring and keeps whatever follow-up plan it has, even when a slightly better one existed earlier. So `best.pt` is still needed, but the risk is now "a slightly worse plan", not "0% closure".
+4. **1,500 vs 2,000:** 1,500 gives the better `best.pt` (1.65 vs 1.74), 2,000 the better `last.pt` (2.13 vs 2.33). With 3 seeds the difference is small; either works. Decay 1,500 seed 1 found its first 100% only at campaign 1,500, exactly when the bonus reached 0, so a shorter decay may be risky.
+
+**Adopted as the default (2026-11-30):** `ent_decay_campaigns: 1500`, `ent_coef_end: 0.0` in `configs/default.yaml` (give `--ent-decay-campaigns 0` for the old constant bonus).
+
+**Possible next steps:** keep a small final bonus (`ent_coef_end` ≈ 0.001–0.002) instead of 0, so the agent can still improve its follow-up tests after committing; or a decay over 2,000 with a longer run. Then use the chosen setting as the default for the A2C vs DDQN comparison on the 8 blocks.
+
+**Data** (git-ignored): `fifo_rl/runs/campaign/a2c_entdecay/decay{1500,2000}_seed{0,1,2}/` and `evalfake300_decay*_{best,last}_{greedy,sampled}_seed*/`. Reproduce one run:
+
+```bash
+python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --ent-decay-campaigns 1500 \
+       --seed 0 --out runs/campaign/a2c_entdecay/decay1500_seed0
+```
 
 ## 6. Trial 2: without `BASELINE` and `RAND50`
 

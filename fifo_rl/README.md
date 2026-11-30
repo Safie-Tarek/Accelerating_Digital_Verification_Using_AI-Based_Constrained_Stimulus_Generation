@@ -91,6 +91,15 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint runs/campaign/train
 python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launcher questa --eval-campaigns 3
 ```
 
+**`BASELINE` is not one of the agent's actions** (`forbidden_blocks: [BASELINE]` in `configs/default.yaml`, team decision 2026-11-30).
+- `BASELINE` is the constrained-random recipe (70/30/10, FIFO_4) that the agents are compared against (`eval --agent baseline`). An agent that may pick it can simply copy constrained random, which is what A2C did with all 9 blocks. So by default the agents (A2C and DQN/DDQN) choose from the other 8 blocks; `RAND50` stays, as a basic random-traffic block.
+- The forbidden blocks are masked everywhere:
+  - A2C: probability 0, through its legality mask.
+  - DQN/DDQN: never the greedy choice, never drawn in ε-exploration, never the next action in the learning target.
+- They are saved in the checkpoint, so `eval` plays a checkpoint with the block set it was trained with. Checkpoints from before this change load with nothing forbidden.
+- Give `--forbidden-blocks []` for the old 9-block set (results before 2026-11-30), or e.g. `--forbidden-blocks [BASELINE,RAND50]` for a smaller one.
+- No cost on random blocks by default (`random_block_cost: 0`): a cost changes the goal and could hurt on a DUT where random traffic is needed (`../docs/trial_a2c_without_baseline.md` §9.4).
+
 **Cost on the random blocks** (`random_block_cost`, `random_blocks` in `configs/default.yaml`).
 - Each time the agent picks one of `random_blocks` (default `BASELINE` and `RAND50`, the constrained-random blocks), that block's reward is lowered by `random_block_cost` bins (× `scale`). The cost is charged in `RewardAttributor`, next to `cycle_cost`, for step 1 and step 2.
 - Default 0: rewards are exactly as before.
@@ -102,7 +111,7 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launche
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --random-block-cost 0.5
 ```
 
-**Curriculum masking (idea F, A2C only)** (`curriculum_campaigns`, `curriculum_blocks` in `configs/default.yaml`).
+**Curriculum masking (idea F; written for A2C, DQN/DDQN can mask too)** (`curriculum_campaigns`, `curriculum_blocks` in `configs/default.yaml`).
 - For the first `curriculum_campaigns` training campaigns, the blocks in `curriculum_blocks` (default `BASELINE`, `RAND50`) are forbidden. They are masked in acting and in learning, with A2C's legality mask (`A2CAgent.set_forbidden`), and in that phase's validations too.
 - After that they are allowed again. The agent first learns directed plans, then decides by itself whether random traffic still helps.
 - At the switch, the first phase's best checkpoint is kept as `best_phase1.pt` / `summary_phase1.json`, and the best score restarts. So `best.pt` is always an agent that may use every block.
@@ -185,10 +194,19 @@ agent.save(path);  A2CAgent.load(path)     # one file; load refuses a DQN checkp
 | `a2c_lr` | 7e-4 | Adam learning rate (one optimizer for both networks) |
 | `a2c_grad_clip` | 0.5 | gradient norm limit per update |
 | `vf_coef` | 0.5 | weight of the critic's loss |
-| `ent_coef` | 0.01 | weight of the entropy bonus |
+| `ent_coef` | 0.01 | weight of the entropy bonus (at the start, when entropy decay is on) |
+| `ent_coef_end` | 0.0 | entropy decay: the bonus at the end of the decay |
+| `ent_decay_campaigns` | 1500 | entropy decay: training campaigns to go linearly from `ent_coef` to `ent_coef_end` (0 = off, constant bonus, as before 2026-11-30) |
 | `gae_lambda` | 0.95 | GAE λ (1.0 = plain discounted return) |
 | `a2c_rollout_tests` | 4 | whole tests per update |
 | `a2c_normalize_adv` | true | normalize advantages (only in rollouts of 8 or more transitions) |
+
+**Entropy decay** (`ent_decay_campaigns` > 0).
+- **The problem it fixes:** with a constant entropy bonus, the policy stays spread out. A block that every plan needs once (`RESET_TRAFFIC`, for the 3 reset-only bins) can end up as the *second* choice at every position, at ~30%.
+  - Sampled play still rolls it almost every test, so it closes coverage.
+  - Greedy play (validation, evaluation) never picks it, so it gets stuck at 61/64. Greedy validation then jumps between 0% and 100% while the agent barely changes (`../docs/trial_a2c_without_baseline.md` §5.1).
+- **What it does:** the bonus falls linearly from `ent_coef` to `ent_coef_end` over the first `ent_decay_campaigns` training campaigns. The agent explores first, then commits to its plan, so the greedy plan is the plan it really plays.
+- **How:** `train()` sets it before each campaign (`A2CAgent.set_ent_coef`). The value is logged per training test (`tests.csv` column `ent_coef`) and saved in the checkpoint.
 
 **Running it** (`scripts/run_campaign.py`, from `fifo_rl/`):
 
