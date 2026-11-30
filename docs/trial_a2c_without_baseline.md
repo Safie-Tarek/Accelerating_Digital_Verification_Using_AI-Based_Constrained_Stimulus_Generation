@@ -244,6 +244,27 @@ python -m scripts.run_campaign train --agent dqn --double true --reward-mode act
        --seed 0 --out runs/campaign/ddqn_tune/C_steady_seed0
 ```
 
+### 5.6 Same-day Questa check (2026-12-01)
+
+**Set-up:** real Questa, 10 campaigns, `--seed 0` (the same 10 campaigns as every earlier Questa table), all runs one after another on the same evening (00:14–00:21). `best.pt` of the two tuned agents (§5.5), greedy, 3 seeds each, plus constrained random and `FIFO_test` (one long constrained-random run).
+
+| | Closed | Questa runs per campaign | Cycles | Wall time per campaign |
+|---|---|---|---|---|
+| **A2C, entropy decay 1,500** (seeds 0 / 1 / 2) | **30/30** | **1.80** (1.9 / 1.9 / 1.6) | **194** (204 / 204 / 174) | 4.1 s (4.7 / 3.3 / 4.4) |
+| DDQN, tuned C (seeds 0 / 1 / 2) | 30/30 | 2.23 (2.0 / 2.2 / 2.5) | 215 (200 / 201 / 244) | 4.7 s (3.5 / 4.9 / 5.7) |
+| Constrained random (`BASELINE` ×10) | 10/10 | 2.0 | 362 | 3.5 s |
+| `FIFO_test` | 10/10 | 1 | 379 needed (275–538), 10,200 simulated | 2.6 s |
+
+Every Questa test passed (no UVM errors), and neither agent ever played `BASELINE`.
+
+**What it shows:**
+1. **Questa confirms the fake FIFO.** A2C: 1.80 runs / 194 cycles on Questa vs 1.65 / 179 on 300 fake campaigns; DDQN: 2.23 / 215 vs 2.28 / 215. The small differences are expected from only 10 campaigns.
+2. **A2C needs the fewest runs of the three agents** (1.80 vs 2.0 for constrained random and 2.23 for DDQN), and both agents need ~40–46% fewer cycles than constrained random.
+3. **Wall time does not follow the number of runs here.** Single Questa runs took 1.6–7.4 s on this PC (start-up time varies a lot), so per-campaign wall times of 3.3–5.7 s are mostly noise. Example: A2C seeds 0 and 1 played identical plans (1.9 runs, 204 cycles) and took 4.7 s vs 3.3 s. Compare runs and cycles, not seconds; claiming a wall-time win would need repeated, interleaved timing.
+4. **`FIFO_test` is still the fastest in seconds** (one run, 2.6 s), as expected: one long simulation pays the Questa start-up only once. The agents simulate ~50× fewer cycles (194 vs 10,200), which would matter more on a slower simulation or with a live Questa session kept open between tests.
+
+**Data** (git-ignored): `fifo_rl/runs/campaign/final8_questa/{baseline,a2c_seed0-2,ddqn_seed0-2}/`, `fifo_rl/runs/questa/tests/fifo_test_final8/summary.json`; per-test Questa files under `fifo_rl/runs/questa/tests/`.
+
 ## 6. Trial 2: without `BASELINE` and `RAND50`
 
 **Idea:** in Trial 1 the agent first fell back on `RAND50` ×10, the next "random traffic" block. With `RAND50` also removed, no random block remains that can be repeated. `RESET_TRAFFIC` is random, but reset is held all the time, so the FIFO stays empty. Every other block is directed. The ideal 1-test plan (`WRITE IDLE READ WRITE_READ IDLE WRITE WRITE_READ IDLE RESET_TRAFFIC`) only uses blocks that are still allowed.
