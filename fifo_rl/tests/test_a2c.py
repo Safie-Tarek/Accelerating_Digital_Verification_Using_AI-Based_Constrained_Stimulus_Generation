@@ -7,14 +7,20 @@ import pytest
 import torch
 
 from fifo_rl.agents.a2c import A2CAgent, legal_mask
-from fifo_rl.campaign.campaign_store import CampaignStore
 from fifo_rl.agents.players import GreedyWrapper
+from fifo_rl.campaign.campaign_store import CampaignStore
+from fifo_rl.config import load_config
 from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, N_ACTIONS
 from fifo_rl.plan.state_encoder import StateEncoder
 from fifo_rl.plan.stimulus_plan import StimulusPlan
 
+
 WRITE = ACTION_INDEX["WRITE"]
+
+
 STATE_DIM = 93
+
+
 PLAN_MAX_LEN = 10
 
 
@@ -43,6 +49,7 @@ def same_weights(a, b):
 
 # --- the legality mask --------------------------------------------------------------------------
 
+
 def test_mask_allows_everything_until_the_plan_is_full():
     for n_blocks in (0, 1, PLAN_MAX_LEN - 1):
         assert legal_mask(real_state(n_blocks), N_ACTIONS).all()
@@ -62,6 +69,7 @@ def test_mask_works_row_by_row_on_a_batch():
 
 # --- the networks -------------------------------------------------------------------------------
 
+
 def test_name_epsilon_counters_and_shapes():
     agent = make_agent()
     assert agent.name == "a2c" and agent.epsilon == 0.0 and agent.steps == 0 and agent.updates == 0
@@ -79,6 +87,7 @@ def test_full_plan_gives_end_test_probability_1():
 
 
 # --- choosing a block ---------------------------------------------------------------------------
+
 
 def test_illegal_blocks_are_never_chosen():
     agent = make_agent()
@@ -118,6 +127,7 @@ def test_acting_does_not_change_the_networks():
 
 
 # --- learning -----------------------------------------------------------------------------------
+
 
 def observe_test(agent, blocks, reward=0.1, done=False):
     """One finished test as CampaignRunner hands it over: the blocks, then END_TEST."""
@@ -244,6 +254,7 @@ def trained_agent(n_updates=3, **overrides):
 
 # --- saving and loading -------------------------------------------------------------------------
 
+
 def test_save_then_load_gives_the_same_agent(tmp_path):
     agent = trained_agent()
     agent.save(tmp_path / "a2c.pt")
@@ -279,6 +290,7 @@ def test_load_refuses_a_dqn_checkpoint(tmp_path):
 
 # --- with the real campaign loop (CampaignRunner + fake FIFO, step-2 reward) ---------------------
 
+
 def test_trains_and_plays_whole_campaigns_on_the_fake_fifo(tmp_path):
     from fifo_rl.campaign.campaign_runner import CampaignRunner, RunConfig
     from fifo_rl.agents.players import GreedyWrapper
@@ -311,6 +323,7 @@ def test_gradient_is_clipped():
 
 # --- entropy decay (ent_coef -> ent_coef_end over ent_decay_campaigns) ---------------------------
 
+
 def test_ent_coef_is_used_in_the_loss_and_logged():
     a, b = make_agent(seed=1), make_agent(seed=1)
     b.set_ent_coef(0.0)
@@ -330,3 +343,91 @@ def test_ent_coef_is_saved_and_negative_refused(tmp_path):
     assert A2CAgent.load(tmp_path / "a.pt").ent_coef == pytest.approx(0.003)
     with pytest.raises(ValueError):
         agent.set_ent_coef(-0.1)
+
+
+BASELINE, RAND50 = ACTION_INDEX["BASELINE"], ACTION_INDEX["RAND50"]
+
+
+RANDOM_IDS = (BASELINE, RAND50)
+
+
+def curriculum_a2c_cfg(**kw):
+    return {"gamma": 0.99, "a2c_hidden": [16, 16], "a2c_lr": 7e-4, "a2c_grad_clip": 0.5, "vf_coef": 0.5,
+            "ent_coef": 0.01, "gae_lambda": 0.95, "a2c_rollout_tests": 4, "a2c_normalize_adv": True, **kw}
+
+
+def state(position=0.0):
+    s = np.zeros(STATE_DIM, dtype=np.float32)
+    s[-2], s[-1] = position, 1.0
+    return s
+
+
+# ---------- the mask ----------
+
+
+def test_forbidden_blocks_are_masked_in_every_open_state():
+    mask = legal_mask(np.stack([state(0.0), state(0.5), state(1.0)]), N_ACTIONS, forbidden=RANDOM_IDS)
+    for row in mask[:2]:
+        assert not row[BASELINE] and not row[RAND50] and row.sum() == N_ACTIONS - 2
+    assert mask[2].tolist() == [i == END_TEST_ID for i in range(N_ACTIONS)]      # full plan: only END_TEST
+
+
+def test_nothing_forbidden_is_the_old_mask():
+    states = np.stack([state(0.0), state(1.0)])
+    assert (legal_mask(states, N_ACTIONS, forbidden=()) == legal_mask(states, N_ACTIONS)).all()
+
+
+def test_end_test_can_never_be_forbidden():
+    with pytest.raises(ValueError, match="END_TEST"):
+        legal_mask(state(), N_ACTIONS, forbidden=(END_TEST_ID,))
+    with pytest.raises(ValueError, match="END_TEST"):
+        A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg()).set_forbidden((END_TEST_ID,))
+    with pytest.raises(ValueError, match="0..8"):
+        A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg()).set_forbidden((9,))
+
+
+# ---------- the agent ----------
+
+
+def test_forbidden_blocks_get_probability_zero_and_are_never_chosen():
+    agent = A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg(), seed=1)
+    agent.set_forbidden(RANDOM_IDS)
+    probs = agent.probabilities(state())
+    assert probs[BASELINE] == 0.0 and probs[RAND50] == 0.0 and probs.sum() == pytest.approx(1.0)
+    picks = {agent.act(state()) for _ in range(2000)}
+    assert not picks & set(RANDOM_IDS) and len(picks) == N_ACTIONS - 2
+    agent.set_forbidden(())
+    assert agent.probabilities(state())[BASELINE] > 0
+
+
+def test_learning_with_forbidden_blocks_leaves_their_scores_untouched():
+    """Masked blocks get no gradient through their own output weights (the last layer's rows)."""
+    agent = A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg(ent_coef=0.0), seed=2)
+    agent.set_forbidden(RANDOM_IDS)
+    last = list(agent.actor.parameters())[-2]                       # weight of the output layer (9 x hidden)
+    before = last.detach().clone()
+    rng = np.random.default_rng(0)
+    for t in range(12):
+        a = END_TEST_ID if t % 3 == 2 else ACTION_INDEX["WRITE"]
+        agent.observe(state(t % 3 / 10), a, float(rng.normal()), state(), t == 11)
+    assert agent.learn() is not None and np.isfinite(agent.last_stats["policy_loss"])
+    changed = (last.detach() - before).abs().sum(dim=1)
+    assert changed[BASELINE] == 0 and changed[RAND50] == 0 and changed[ACTION_INDEX["WRITE"]] > 0
+
+
+def test_checkpoint_keeps_the_forbidden_blocks(tmp_path):
+    agent = A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg(), seed=3)
+    agent.set_forbidden(RANDOM_IDS)
+    agent.save(tmp_path / "a.pt")
+    loaded = A2CAgent.load(tmp_path / "a.pt")
+    assert loaded.forbidden == tuple(sorted(RANDOM_IDS))
+    assert loaded.probabilities(state()) == pytest.approx(agent.probabilities(state()))
+
+
+def test_checkpoint_from_before_the_curriculum_loads_with_nothing_forbidden(tmp_path):
+    agent = A2CAgent(STATE_DIM, N_ACTIONS, curriculum_a2c_cfg(), seed=3)
+    agent.save(tmp_path / "a.pt")
+    data = torch.load(tmp_path / "a.pt", weights_only=True)
+    del data["forbidden"]
+    torch.save(data, tmp_path / "old.pt")
+    assert A2CAgent.load(tmp_path / "old.pt").forbidden == ()

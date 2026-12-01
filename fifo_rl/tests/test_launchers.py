@@ -1,7 +1,7 @@
 """Tests for fifo_rl/launchers (fake + Questa) and fifo_rl/questa/result_parser.py."""
 
-import subprocess
 from pathlib import Path
+import subprocess
 
 import numpy as np
 import pytest
@@ -10,11 +10,12 @@ from fifo_rl.dut import fake_fifo
 from fifo_rl.launchers.base import SimulationError
 from fifo_rl.launchers.fake_launcher import FakeLauncher, format_report
 from fifo_rl.launchers.questa_launcher import QuestaLauncher
-from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, plan_cycles
+from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, RESET_CYCLE, plan_cycles
 from fifo_rl.plan.plan_file import TextPlanWriter
 from fifo_rl.plan.stimulus_plan import StimulusPlan
-from fifo_rl.questa.report_parser import hits_vector
+from fifo_rl.questa.report_parser import ReportError, hits_per_action, hits_vector, parse_bin_hits
 from fifo_rl.questa.result_parser import ResultError, ResultParser
+
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -28,6 +29,7 @@ def write_plan(path, *names, seed=7):
 
 
 # ---------- FakeLauncher ----------
+
 
 def test_fake_report_is_read_like_a_real_one():
     counts = np.arange(64)
@@ -52,6 +54,7 @@ def test_fake_launcher_same_seed_same_test(tmp_path):
 
 
 # ---------- ResultParser ----------
+
 
 def test_result_file_wins_over_log(tmp_path):
     (tmp_path / "result.txt").write_text("passed=1 errors=0 assert_fail=0 cycles=23 actions=2\n")
@@ -95,6 +98,7 @@ def test_no_result_and_no_log(tmp_path):
 
 
 # ---------- QuestaLauncher (with a stand-in for subprocess.run) ----------
+
 
 class FakeQuesta:
     """Records every command; vsim writes the log + UCDB, vcover prints a real report."""
@@ -191,3 +195,71 @@ def test_questa_missing_tool(tmp_path):
         raise FileNotFoundError
     with pytest.raises(SimulationError, match="tool not found"):
         make_launcher(tmp_path, missing).compile()
+
+
+def launch(tmp_path, names, per_action, seed=5):
+    plan = StimulusPlan(0, seed, 10)
+    for name in names:
+        plan.add(ACTION_INDEX[name], np.zeros(1))
+    plan.add(END_TEST_ID, np.zeros(1))
+    path = TextPlanWriter().write(plan, tmp_path / "plan.txt")
+    out = FakeLauncher(per_action=per_action).launch(path, seed, tmp_path / ("a" if per_action else "t"))
+    return plan, out.coverage_report.read_text()
+
+
+def parse_counts(text):
+    from fifo_rl.dut.coverage_model import BIN_NAMES
+    hits = parse_bin_hits(text)
+    return [hits[n] for n in BIN_NAMES]
+
+
+# ---------- FakeLauncher + report parser ----------
+
+
+def test_step1_report_is_unchanged_by_the_option(tmp_path):
+    _, text = launch(tmp_path, ("RAND50", "BASELINE"), per_action=False)
+    assert "act_" not in text
+    assert text == format_report(parse_counts(text))
+
+
+def test_per_action_report_has_one_instance_per_block(tmp_path):
+    names = ("WRITE", "IDLE", "READ", "RESET_TRAFFIC")
+    plan, text = launch(tmp_path, names, per_action=True)
+    _, plain = launch(tmp_path, names, per_action=False)
+    np.testing.assert_array_equal(hits_vector(text), hits_vector(plain))      # cg_FIFO is the same test
+    per_block = hits_per_action(text, plan.n_blocks)
+    assert per_block.shape == (4, 64)
+    reset_only = fake_fifo.hits([RESET_CYCLE])
+    np.testing.assert_array_equal(per_block.any(axis=0) | reset_only, hits_vector(text))
+
+
+def test_block_counts_add_up_to_the_test_minus_the_reset_cycle(tmp_path):
+    from fifo_rl.questa.report_parser import _parse_lines, _sections
+    plan, text = launch(tmp_path, ("WRITE", "RAND50", "READ"), per_action=True)
+    sections = _sections(text)
+    total = parse_bin_hits(text)
+    blocks = [_parse_lines(lines) for (cg, inst), lines in sections.items() if inst]
+    reset = fake_fifo.bin_hit_counts(fake_fifo.simulate([RESET_CYCLE]))
+    from fifo_rl.dut.coverage_model import BIN_NAMES
+    for i, name in enumerate(BIN_NAMES):
+        assert sum(b[name] for b in blocks) + reset[i] == total[name]
+
+
+def test_step1_report_cannot_be_read_per_action(tmp_path):
+    plan, text = launch(tmp_path, ("WRITE", "IDLE"), per_action=False)
+    with pytest.raises(ReportError, match="no act_0 instance"):
+        hits_per_action(text, plan.n_blocks)
+
+
+def test_missing_or_extra_instances_are_rejected(tmp_path):
+    plan, text = launch(tmp_path, ("WRITE", "IDLE"), per_action=True)
+    with pytest.raises(ReportError, match="no act_2"):
+        hits_per_action(text, 3)
+    with pytest.raises(ReportError, match="only 1 blocks"):
+        hits_per_action(text, 1)
+
+
+def test_real_questa_reports_still_parse():
+    from pathlib import Path
+    text = (Path(__file__).parent / "fixtures" / "cov_seed1_300cyc.txt").read_text()
+    assert hits_vector(text).sum() == 63

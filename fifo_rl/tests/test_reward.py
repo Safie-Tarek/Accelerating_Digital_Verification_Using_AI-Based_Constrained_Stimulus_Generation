@@ -50,7 +50,6 @@ def test_closing_beats_almost_closing():
     assert compute_reward(1, True) - compute_reward(0, False) > 10 * (compute_reward(1, False) - compute_reward(0, False))
 
 
-
 def test_bad_settings_are_rejected():
     """Negative cost or bonus, or a scale <= 0, raise ValueError."""
     with pytest.raises(ValueError):
@@ -65,7 +64,6 @@ def test_negative_new_bins_is_rejected():
     """new_bins can never be negative (bins never get un-hit)."""
     with pytest.raises(ValueError):
         compute_reward(-1, False)
-
 
 
 def test_fewer_runs_means_higher_return():

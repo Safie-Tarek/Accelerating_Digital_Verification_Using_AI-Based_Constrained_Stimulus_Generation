@@ -1,7 +1,5 @@
 """Tests for fifo_rl/agents/dqn.py: acting, learning, the DQN / DDQN target, saving and loading."""
 
-import json
-
 import numpy as np
 import pytest
 import torch
@@ -10,6 +8,7 @@ from fifo_rl.agents.dqn import DQNAgent
 from fifo_rl.agents.replay_buffer import ReplayBuffer
 from fifo_rl.agents.schedules import LinearEpsilon
 from fifo_rl.config import load_config
+from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID
 
 
 def small_cfg(**overrides):
@@ -31,6 +30,7 @@ def same_weights(a, b):
 
 
 # --- acting -------------------------------------------------------------------------------------
+
 
 def test_scores_and_action_shapes():
     agent = DQNAgent(87, 22, small_cfg())
@@ -87,6 +87,7 @@ def test_same_seed_same_agent():
 
 # --- the learning target: DQN vs DDQN, worked out by hand ---------------------------------------
 
+
 def hand_set_agent(double):
     """2 numbers in, 2 actions out, no hidden layer, weights chosen by hand.
 
@@ -122,6 +123,7 @@ def test_dqn_and_ddqn_targets_by_hand():
 
 
 # --- learning ------------------------------------------------------------------------------------
+
 
 def test_no_learning_before_learning_starts():
     buf = ReplayBuffer(100, 87)
@@ -167,6 +169,7 @@ def test_learn_only_changes_the_online_net():
 
 # --- saving and loading --------------------------------------------------------------------------
 
+
 def test_save_then_load_gives_the_same_agent(tmp_path):
     agent = DQNAgent(87, 22, small_cfg(double=False), buffer=filled_buffer(), seed=3)
     for _ in range(5):
@@ -188,3 +191,48 @@ def test_loaded_agent_can_keep_learning(tmp_path):
     agent.save(tmp_path / "agent.pt")
     loaded = DQNAgent.load(tmp_path / "agent.pt", buffer=filled_buffer(), epsilon_schedule=LinearEpsilon(1, 0.05, 10))
     assert isinstance(loaded.learn(), float) and loaded.updates == 2
+
+
+# ---------- BASELINE is not one of the agent's actions (default, 2026-11-30) ----------
+
+
+def test_dqn_forbidden_action_is_never_the_learning_targets_next_action():
+    """The next-state action in the DDQN / DQN target skips forbidden actions, even when their
+    (never trained) score is the highest."""
+    import torch
+    from fifo_rl.agents.dqn import DQNAgent
+    for double in (True, False):
+        agent = DQNAgent(4, 3, load_config(overrides={"hidden": [8], "double": double, "gamma": 1.0}), seed=0)
+        with torch.no_grad():                         # scores: action 0 -> 100 (forbidden), 1 -> 1, 2 -> 0
+            for net in (agent.online, agent.target):
+                last = net.layers[-1]
+                last.weight.zero_()
+                last.bias.copy_(torch.tensor([100.0, 1.0, 0.0]))
+        agent.set_forbidden((0,))
+        y = agent.td_target(torch.zeros(2), torch.zeros(2, 4), torch.zeros(2))
+        assert torch.allclose(y, torch.ones(2))      # value of action 1, not the forbidden 100
+        agent.set_forbidden(())
+        assert torch.allclose(agent.td_target(torch.zeros(1), torch.zeros(1, 4), torch.zeros(1)),
+                              torch.tensor([100.0]))
+
+
+def test_dqn_exploration_without_forbidden_blocks_is_unchanged():
+    """No forbidden blocks: the same seed gives exactly the same random actions as before."""
+    from fifo_rl.agents.dqn import DQNAgent
+    from fifo_rl.agents.schedules import make_schedule
+    cfg = load_config(overrides={"eps_start": 1.0, "eps_end": 1.0})
+    a = DQNAgent(93, 9, cfg, epsilon_schedule=make_schedule(cfg), seed=3)
+    expected = np.random.default_rng(3)
+    for _ in range(30):
+        expected.random()
+        assert a.act(np.zeros(93, np.float32)) == int(expected.integers(9))
+
+
+def test_dqn_checkpoint_keeps_the_forbidden_blocks(tmp_path):
+    from fifo_rl.agents.dqn import DQNAgent
+    agent = DQNAgent(93, 9, load_config(), seed=0)
+    agent.set_forbidden((ACTION_INDEX["BASELINE"], ACTION_INDEX["RAND50"]))
+    agent.save(tmp_path / "a.pt")
+    assert DQNAgent.load(tmp_path / "a.pt").forbidden == tuple(sorted((ACTION_INDEX["BASELINE"], ACTION_INDEX["RAND50"])))
+    with pytest.raises(ValueError, match="END_TEST"):
+        agent.set_forbidden((END_TEST_ID,))
