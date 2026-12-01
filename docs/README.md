@@ -21,8 +21,8 @@ Code and how to run it: [`../fifo_rl/README.md`](../fifo_rl/README.md).
 | [step2_questa_per_action.md](results/step2_questa_per_action.md) | Step 2 on real Questa: per-block coverage instances |
 | [random_vs_step1_vs_step2.md](results/random_vs_step1_vs_step2.md) | Random agent vs step 1 vs step 2, fake FIFO and Questa |
 | [a2c_vs_ddqn_results.md](results/a2c_vs_ddqn_results.md) | First A2C results vs step-2 DDQN (9 blocks) |
-| [trial_a2c_without_baseline.md](results/trial_a2c_without_baseline.md) | A2C without the random blocks, random-block cost, entropy decay, tuned DDQN, the 8-block comparison and Questa check (**the current main results**, §5.4–5.6) |
-| [a2c_curriculum_masking.md](results/a2c_curriculum_masking.md) | Curriculum masking: random blocks hidden first, allowed later |
+| [trial_a2c_without_baseline.md](results/trial_a2c_without_baseline.md) | A2C without the random blocks (8 and 7 blocks), entropy decay, random-block cost, novelty bonus, tuned DDQN vs A2C on 8 blocks with a Questa check |
+| [a2c_curriculum_masking.md](results/a2c_curriculum_masking.md) | Curriculum masking (F): random blocks hidden first, allowed later (**the current best A2C result**: 1 Questa run, 77 cycles) |
 
 ## verification/: from the verification team
 
@@ -36,3 +36,5 @@ Code and how to run it: [`../fifo_rl/README.md`](../fifo_rl/README.md).
 | File | Why it is here |
 |---|---|
 | [fifo_team_plan.md](archive/fifo_team_plan.md) | The October 2026 work split for the first, single-action design (22 actions), removed from the code on 2026-12-01 |
+| [a2c_curriculum_masking_full.md](archive/a2c_curriculum_masking_full.md) | Full version of the curriculum doc (every table), before it was shortened on 2026-12-01 |
+| [trial_a2c_without_baseline_full.md](archive/trial_a2c_without_baseline_full.md) | Full version of the trial doc (per-seed tables, run folders, original scripts), before it was shortened on 2026-12-01 |

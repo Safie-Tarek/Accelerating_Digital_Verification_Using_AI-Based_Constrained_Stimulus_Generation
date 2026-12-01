@@ -176,7 +176,7 @@ def test_runner_charges_the_cost_and_logs_the_random_blocks(tmp_path, monkeypatc
     plan = [BASELINE_ID, BASELINE_ID, END_TEST_ID]
     rewards = {}
     for cost in (0.0, 1.0):
-        cfg = load_config(overrides={"random_block_cost": cost, "campaign_budget": 1})
+        cfg = load_config(overrides={"random_block_cost": cost, "campaign_budget": 1, "reward_mode": "test"})  # step 1
         r = CampaignRunner(RunConfig.from_cfg(cfg, run_root=tmp_path / f"c{cost}"), FakeLauncher())
         agent = ScriptedAgent(plan)
         r.run_campaign(agent, train=True)

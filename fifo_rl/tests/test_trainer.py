@@ -325,7 +325,7 @@ def test_training_forbids_the_blocks_only_in_the_first_phase(tmp_path, monkeypat
 
 
 def test_curriculum_longer_than_training_keeps_the_blocks_forbidden(tmp_path, monkeypatch):
-    """curriculum_campaigns >= n_campaigns = Jana's trial 2 (blocks forbidden all the way)."""
+    """curriculum_campaigns >= n_campaigns = trial 2 (blocks forbidden all the way)."""
     monkeypatch.chdir(tmp_path)
     out = tmp_path / "out"
     run_campaign.train(curriculum_small_cfg(n_campaigns=4, curriculum_campaigns=4), out, A2CAgent, verbose=False)

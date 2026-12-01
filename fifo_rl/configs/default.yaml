@@ -3,11 +3,12 @@
 
 # network and update rule (fifo_rl/agents/dqn.py)
 # lr, buffer_capacity, train_freq, target_sync, eps_decay_steps: the tuned "steady" setting C
-# (docs/results/trial_a2c_without_baseline.md 5.5, default since 2026-12-01; before: lr 1e-3,
+# (docs/results/trial_a2c_without_baseline.md §6, default since 2026-12-01; before: lr 1e-3,
 # buffer 10000, train_freq 1, target_sync 200, eps_decay_steps 30000)
 hidden: [128, 128]
 lr: 1.0e-4
-gamma: 0.9
+gamma: 0.99               # discount, DQN and A2C. 0.99 since 2026-12-01 (every plan-based result used it;
+                          #   0.9 was for the removed 22-action design)
 batch_size: 64
 buffer_capacity: 100000
 learning_starts: 500      # no gradient step before this many transitions are stored
@@ -27,15 +28,14 @@ eval_every: 100           # greedy validation every eval_every training campaign
 
 # plan-based campaign (fifo_rl/plan, fifo_rl/campaign, scripts/run_campaign.py)
 # one test = one simulation of a plan of blocks; one campaign = one DQN episode.
-# The reward arrives at the end of each plan: train with --gamma 0.99 (and a longer eps decay).
 campaign_budget: 30       # tests per campaign
 plan_max_len: 10          # blocks per plan before END_TEST is added (9 blocks can close 64/64)
 plan_history: 3           # last blocks one-hot in the state (64 + 3*9 + 2 = 93 numbers)
 cycle_cost: 0.0           # bins charged per simulated cycle (0: only the number of tests counts)
 random_block_cost: 0.0    # bins charged each time the agent picks one of random_blocks (0 = off)
 random_blocks: [BASELINE, RAND50]   # the constrained-random blocks: counted in the logs, and pay random_block_cost
-reward_mode: test         # test = step 1 (one report per test, reward on END_TEST); action = step 2
-                          #   (one act_<idx> instance per block, each block rewarded for its first hits)
+reward_mode: action       # action = step 2 (one act_<idx> instance per block, each block rewarded for its first
+                          #   hits; default since 2026-12-01); test = step 1 (one report per test, reward on END_TEST)
 warmup_max_blocks: 0      # varied start coverage: campaigns of the warmup_phases start after a warm-up of
                           #   0..this many blocks drawn from warmup_blocks; its bins count as covered (not a
                           #   test: no budget, no reward, no cycles). 0 = off. Tried: 4
@@ -44,7 +44,7 @@ warmup_phases: [train, validation]   # where the warm-up applies (eval: only for
 n_campaigns: 3000         # training campaigns
 eval_campaigns: 50        # greedy campaigns per evaluation
 
-# A2C agent (fifo_rl/agents/a2c.py, Contract F); train with --agent a2c --gamma 0.99.
+# A2C agent (fifo_rl/agents/a2c.py, Contract F); train with --agent a2c.
 # Prefixed (a2c_*) where the DQN has a key of the same meaning, so the DQN defaults stay as they are.
 a2c_hidden: [128, 128]    # hidden layers of the actor and of the critic (two separate networks)
 a2c_lr: 7.0e-4            # Adam learning rate, one optimizer for both networks
@@ -54,7 +54,7 @@ ent_coef: 0.01            # weight of the entropy bonus (keeps the policy from s
 ent_coef_end: 0.0         # entropy decay: the bonus goes linearly from ent_coef to ent_coef_end over the
 ent_decay_campaigns: 1500 #   first ent_decay_campaigns training campaigns, then stays at ent_coef_end, so
                           #   the policy can commit to its plan and greedy play matches it. 0 = off (constant,
-                          #   as in the results before 2026-11-30). 1500 of 3000: docs/results/trial_a2c_without_baseline.md §5.4
+                          #   as in the results before 2026-11-30). 1500 of 3000: docs/results/trial_a2c_without_baseline.md §3.3
 gae_lambda: 0.95          # GAE lambda (1.0 = plain discounted return)
 a2c_rollout_tests: 4      # whole tests (each ends with END_TEST) per update
 a2c_normalize_adv: true   # normalize advantages (only in rollouts of 8 or more transitions)

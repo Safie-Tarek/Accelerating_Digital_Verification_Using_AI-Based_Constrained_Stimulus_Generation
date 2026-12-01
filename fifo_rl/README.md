@@ -70,17 +70,17 @@ step 2 (`--reward-mode action`) rewards each block for the bins it hit first. De
 | `scripts/plot_campaign.py` | Validation curves (expected tests, closure) of several training runs, mean and range over seeds; A2C losses and entropy |
 
 ```bash
-python -m scripts.run_campaign train --gamma 0.99 --eps-decay-steps 80000           # DDQN on the fake FIFO
+python -m scripts.run_campaign train                                                # DDQN on the fake FIFO
 python -m scripts.run_campaign eval --agent random                                   # baseline
 python -m scripts.run_campaign eval --agent dqn --checkpoint runs/campaign/train_ddqn_seed0/best.pt
 python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launcher questa --eval-campaigns 3
 ```
 
 **DQN / DDQN defaults = the tuned "steady" setting** (since 2026-12-01): `lr` 1e-4, `train_freq` 4, `target_sync` 1000, `buffer_capacity` 100000, `eps_decay_steps` 80000.
-- Chosen from 5 settings on the 8 blocks because it is the only one that stopped DDQN's collapses (`../docs/results/trial_a2c_without_baseline.md` §5.5).
+- Chosen from 5 settings on the 8 blocks because it is the only one that stopped DDQN's collapses (`../docs/results/trial_a2c_without_baseline.md` §6).
 - Results before that date used `lr` 1e-3, `train_freq` 1, `target_sync` 200, buffer 10000, ε decay 30000; give them on the command line to reproduce those.
 - `train_freq` only applies to the DQN: A2C is asked after every block and learns after whole tests.
-- `gamma` (0.9) and `reward_mode` (`test`) are shared with A2C and unchanged: the plan-based runs use `--gamma 0.99 --reward-mode action`.
+- `gamma` 0.99 and `reward_mode: action` (step 2) are the defaults for both agents since 2026-12-01. Before, they were 0.9 and `test`, and every plan-based run had to pass `--gamma 0.99 --reward-mode action` (still harmless in the commands below). Give `--reward-mode test` for step 1.
 
 **`BASELINE` is not one of the agent's actions** (`forbidden_blocks: [BASELINE]` in `configs/default.yaml`, team decision 2026-11-30).
 - `BASELINE` is the constrained-random recipe (70/30/10, FIFO_4) that the agents are compared against (`eval --agent baseline`). An agent that may pick it can simply copy constrained random, which is what A2C did with all 9 blocks. So by default the agents (A2C and DQN/DDQN) choose from the other 8 blocks; `RAND50` stays, as a basic random-traffic block.
@@ -89,14 +89,14 @@ python -m scripts.run_campaign eval --agent dqn --checkpoint <best.pt> --launche
   - DQN/DDQN: never the greedy choice, never drawn in ε-exploration, never the next action in the learning target.
 - They are saved in the checkpoint, so `eval` plays a checkpoint with the block set it was trained with. Checkpoints from before this change load with nothing forbidden.
 - Give `--forbidden-blocks []` for the old 9-block set (results before 2026-11-30), or e.g. `--forbidden-blocks [BASELINE,RAND50]` for a smaller one.
-- No cost on random blocks by default (`random_block_cost: 0`): a cost changes the goal and could hurt on a DUT where random traffic is needed (`../docs/results/trial_a2c_without_baseline.md` §9.4).
+- No cost on random blocks by default (`random_block_cost: 0`): a cost changes the goal and could hurt on a DUT where random traffic is needed (`../docs/results/trial_a2c_without_baseline.md` §5.1).
 
 **Cost on the random blocks** (`random_block_cost`, `random_blocks` in `configs/default.yaml`).
 - Each time the agent picks one of `random_blocks` (default `BASELINE` and `RAND50`, the constrained-random blocks), that block's reward is lowered by `random_block_cost` bins (× `scale`). The cost is charged in `RewardAttributor`, next to `cycle_cost`, for step 1 and step 2.
 - Default 0: rewards are exactly as before.
 - The blocks stay allowed, so the agent decides by itself whether random traffic is worth the price.
 - `tests.csv` has `n_random_blocks` per test, and `eval.csv` / `summary.json` have `random_block_share`, the share of the chosen blocks that are random.
-- Background and results: `../docs/results/trial_a2c_without_baseline.md` §9.
+- Background and results: `../docs/results/trial_a2c_without_baseline.md` §5.1.
 
 ```bash
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 --random-block-cost 0.5
@@ -107,13 +107,15 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
 - After that they are allowed again. The agent first learns directed plans, then decides by itself whether random traffic still helps.
 - At the switch, the first phase's best checkpoint is kept as `best_phase1.pt` / `summary_phase1.json`, and the best score restarts. So `best.pt` is always an agent that may use every block.
 - The forbidden blocks are saved in each checkpoint, so `eval` plays a checkpoint with the mask it was trained with.
-- `curriculum_campaigns` ≥ `n_campaigns` keeps the blocks forbidden all the way (Jana's trial 2, `../docs/results/trial_a2c_without_baseline.md` §6).
+- `curriculum_campaigns` ≥ `n_campaigns` keeps the blocks forbidden all the way (trial 2, `../docs/results/trial_a2c_without_baseline.md` §4).
 - Default 0: off, and training is exactly as before.
 
 ```bash
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 \
-    --n-campaigns 5000 --curriculum-campaigns 3000
+    --n-campaigns 5000 --curriculum-campaigns 3000 --forbidden-blocks "[]" --ent-decay-campaigns 0
 ```
+
+The two last flags give the documented F result (1 Questa run, 77 cycles): F was run on all 9 blocks with a constant entropy bonus. With today's defaults (`BASELINE` forbidden, entropy decay ending at campaign 1,500) the bonus is already 0 when the random blocks return, so the agent hardly tries them.
 
 **Varied start coverage** (`warmup_max_blocks`, `warmup_blocks`, `warmup_phases`).
 - Campaigns of the phases in `warmup_phases` (default training and validation) start after a warm-up of 0 to `warmup_max_blocks` blocks, each drawn at random from `warmup_blocks` (default all 8).
@@ -124,7 +126,7 @@ python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.
 
 ```bash
 python -m scripts.run_campaign train --agent a2c --reward-mode action --gamma 0.99 \
-    --n-campaigns 5000 --curriculum-campaigns 3000 --warmup-max-blocks 4
+    --n-campaigns 5000 --curriculum-campaigns 3000 --warmup-max-blocks 4 --forbidden-blocks "[]" --ent-decay-campaigns 0
 ```
 
 Phase 1 must last long enough for the directed plan to be found (1,600–2,500 campaigns on the FIFO). With 1,000 the agent fell back to `BASELINE`. Results: `../docs/results/a2c_curriculum_masking.md`.
@@ -164,7 +166,7 @@ It plugs into `CampaignRunner` like `DQNAgent` does, with no change to the runne
 - **On-policy:** `learn()` returns `None` until the rollout holds `a2c_rollout_tests` whole tests (each ends with `END_TEST`) or the campaign ended. So an update never falls in the middle of a test, and the data always comes from the current policy.
 - **Legality mask:** in a full plan (`state[-2] == 1.0`), `PlanBuilder` adds `END_TEST` itself. The mask allows only `END_TEST` there, so π(END_TEST) = 1 and the actor learns nothing from a choice it did not make. No other block is ever masked.
 
-**Contract F** (agreed by Mohamed and Jana):
+**Contract F** (agreed by the team):
 
 ```python
 agent = A2CAgent(state_dim=93, n_actions=9, cfg=cfg, seed=0)
@@ -180,7 +182,7 @@ agent.save(path);  A2CAgent.load(path)     # one file; load refuses a DQN checkp
 
 | Key | Value | Meaning |
 |---|---|---|
-| `gamma` | 0.99 (give `--gamma 0.99`; the file's 0.9 is for the old 22-action DQN) | discount, shared with the DQN |
+| `gamma` | 0.99 | discount, shared with the DQN |
 | `a2c_hidden` | `[128, 128]` | hidden layers of the actor and of the critic |
 | `a2c_lr` | 7e-4 | Adam learning rate (one optimizer for both networks) |
 | `a2c_grad_clip` | 0.5 | gradient norm limit per update |
@@ -195,15 +197,11 @@ agent.save(path);  A2CAgent.load(path)     # one file; load refuses a DQN checkp
 **Entropy decay** (`ent_decay_campaigns` > 0).
 - **The problem it fixes:** with a constant entropy bonus, the policy stays spread out. A block that every plan needs once (`RESET_TRAFFIC`, for the 3 reset-only bins) can end up as the *second* choice at every position, at ~30%.
   - Sampled play still rolls it almost every test, so it closes coverage.
-  - Greedy play (validation, evaluation) never picks it, so it gets stuck at 61/64. Greedy validation then jumps between 0% and 100% while the agent barely changes (`../docs/results/trial_a2c_without_baseline.md` §5.1).
+  - Greedy play (validation, evaluation) never picks it, so it gets stuck at 61/64. Greedy validation then jumps between 0% and 100% while the agent barely changes (`../docs/results/trial_a2c_without_baseline.md` §3.2).
 - **What it does:** the bonus falls linearly from `ent_coef` to `ent_coef_end` over the first `ent_decay_campaigns` training campaigns. The agent explores first, then commits to its plan, so the greedy plan is the plan it really plays.
 - **How:** `train()` sets it before each campaign (`A2CAgent.set_ent_coef`). The value is logged per training test (`tests.csv` column `ent_coef`) and saved in the checkpoint.
 
-**Novelty bonus** (`novelty_beta` > 0; off by default, an experiment).
-- **What it does:** each chosen block adds `novelty_beta / sqrt(N)` to the reward A2C learns from. N counts how often the same (position in the plan, last `novelty_history` blocks, block) was chosen. Rare block orders earn more, so the agent tries them.
-- **Schedule:** `novelty_beta` falls to 0 over `novelty_decay_campaigns` (default 1500).
-- **What it leaves alone:** a forced `END_TEST` earns no bonus, and the logged coverage reward is unchanged. The mean bonus per update is logged (`tests.csv` column `novelty_bonus`).
-- **Result: it did not work here.** With `BASELINE` allowed, the agents went back to constrained random once the bonus was gone, and exploration never found the directed plan (`../docs/trial_a2c_without_baseline.md` §5.8).
+**Novelty bonus:** tried, failed, see `../docs/results/trial_a2c_without_baseline.md` §5.3; code in commit `98f4434`.
 
 **Running it** (`scripts/run_campaign.py`, from `fifo_rl/`):
 
