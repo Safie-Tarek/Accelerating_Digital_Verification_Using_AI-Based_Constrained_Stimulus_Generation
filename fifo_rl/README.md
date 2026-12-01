@@ -20,7 +20,7 @@ history before that date, and its results are in `../docs/archive/` and the olde
 | `fifo_rl/agents/a2c.py` | `A2CAgent` (Contract F): actor + critic (two `QNetwork`s), legality mask, `act`, `observe`, `learn` (GAE, policy + value + entropy loss), `save` / `load`; see "A2C agent" below |
 | `fifo_rl/agents/rollout_buffer.py` | `RolloutBuffer` (on-policy memory of the last whole tests) and `compute_gae` (advantages and returns) |
 | `fifo_rl/agents/stub_agent.py` | `StubAgent`: the agent interface without learning, for tests and plumbing checks |
-| `fifo_rl/evaluation.py` | `GreedyWrapper`: plays a learning agent without exploring (validation, evaluation) |
+| `fifo_rl/agents/players.py` | Players that do not learn: `GreedyWrapper` (a learning agent without exploring), `SampledPlay` (A2C by its dice), `BaselineAgent` (always `BASELINE` = constrained random) |
 | `fifo_rl/questa/report_parser.py` | `hits_vector(report_text)`: Questa coverage report → 64 true/false flags, one per bin |
 | `configs/default.yaml`, `fifo_rl/config.py` | All settings; `load_config`, CLI overrides (`--double false`) |
 | `tests/` | pytest tests for all of the above |
@@ -35,11 +35,14 @@ python3 -m venv ~/venvs/fifo_rl
 source ~/venvs/fifo_rl/bin/activate
 cd fifo_rl
 pip install torch --index-url https://download.pytorch.org/whl/cpu   # CPU-only PyTorch, before the line below
-pip install -r requirements.txt
+pip install -e ".[test]"     # the fifo_rl package (editable) + its dependencies + pytest
 pytest -q
 ```
 
-Install the CPU build of PyTorch first: a plain `pip install torch` on Linux downloads the much larger GPU build.
+- Install the CPU build of PyTorch first: a plain `pip install torch` on Linux downloads the much larger GPU build.
+- `pip install -e .` makes `import fifo_rl` work from any folder. Keep it **editable** (`-e`): `fifo_rl/config.py` reads `configs/default.yaml` next to the source.
+- `requirements.txt` still works (`pip install -r requirements.txt`) if you prefer not to install the package.
+- The scripts are run from this folder: `python -m scripts.run_campaign ...`.
 
 ## Plan-based campaigns
 
@@ -59,7 +62,11 @@ step 2 (`--reward-mode action`) rewards each block for the bins it hit first. De
 | `fifo_rl/launchers/` | `FakeLauncher` (Python FIFO) and `QuestaLauncher` (vsim + vcover); both write `result.txt` / `coverage.txt` |
 | `fifo_rl/questa/result_parser.py` | `ResultParser`: pass / errors from `result.txt`, else from the UVM summary in the log |
 | `fifo_rl/campaign/` | `RewardAttributor`, `CampaignStore`, `TrajectoryBuilder`, `CampaignRunner` (the loop) |
-| `scripts/run_campaign.py` | Train / evaluate on campaigns; one CSV row per test (cycles, wall time, new bins, ...) |
+| `fifo_rl/campaign/metrics.py` | The CSV columns, `summarize` (closure, tests, cycles, ...) and `score`, the one checkpoint-selection rule |
+| `fifo_rl/training/setup.py` | Builds launchers, runners and agents from the config; resumes a DQN; picks the eval player |
+| `fifo_rl/training/block_sets.py` | Which blocks are forbidden (`forbidden_blocks`, the curriculum's first phase) |
+| `fifo_rl/training/trainer.py` | `train` (training loop, validation, `best.pt` / `last.pt`, entropy schedule) and `evaluate` |
+| `scripts/run_campaign.py` | The command line: `train` / `eval` on campaigns (the code is in `fifo_rl/training`) |
 | `scripts/plot_campaign.py` | Validation curves (expected tests, closure) of several training runs, mean and range over seeds; A2C losses and entropy |
 
 ```bash

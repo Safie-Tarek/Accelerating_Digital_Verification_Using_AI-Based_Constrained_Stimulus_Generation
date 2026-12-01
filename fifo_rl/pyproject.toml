@@ -1,3 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fifo_rl"
+version = "0.1.0"
+description = "RL agents (A2C, DQN / DDQN) that generate constrained stimulus plans for the FIFO UVM testbench"
+readme = "README.md"
+requires-python = ">=3.10"
+# torch: install the CPU build first (see README), then `pip install -e .`
+dependencies = [
+    "numpy>=1.26",
+    "matplotlib>=3.8",
+    "pyyaml>=6.0",
+    "torch>=2.2",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8.0"]
+
+[tool.setuptools.packages.find]
+# only the library; scripts/ and tests/ are run from this folder (python -m scripts.run_campaign ...).
+# Install in editable mode (pip install -e .): fifo_rl/config.py reads configs/default.yaml next to the source.
+include = ["fifo_rl", "fifo_rl.*"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
