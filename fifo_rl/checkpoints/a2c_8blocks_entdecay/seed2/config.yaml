@@ -1,0 +1,71 @@
+hidden:
+- 128
+- 128
+lr: 0.001
+gamma: 0.99
+batch_size: 64
+buffer_capacity: 10000
+learning_starts: 500
+train_freq: 1
+target_sync: 200
+grad_clip: 10.0
+double: true
+eps_schedule: linear
+eps_start: 1.0
+eps_end: 0.05
+eps_decay_steps: 30000
+budget_train: 20
+budget_eval: 40
+n_episodes: 3000
+eval_every: 100
+eval_episodes: 100
+seed: 2
+campaign_budget: 30
+plan_max_len: 10
+plan_history: 3
+cycle_cost: 0.0
+random_block_cost: 0.0
+random_blocks:
+- BASELINE
+- RAND50
+reward_mode: action
+warmup_max_blocks: 0
+warmup_blocks:
+- RESET
+- IDLE
+- WRITE
+- READ
+- WRITE_READ
+- RAND50
+- RESET_TRAFFIC
+- BASELINE
+warmup_phases:
+- train
+- validation
+n_campaigns: 3000
+eval_campaigns: 50
+a2c_hidden:
+- 128
+- 128
+a2c_lr: 0.0007
+a2c_grad_clip: 0.5
+vf_coef: 0.5
+ent_coef: 0.01
+ent_coef_end: 0.0
+ent_decay_campaigns: 1500
+gae_lambda: 0.95
+a2c_rollout_tests: 4
+a2c_normalize_adv: true
+curriculum_campaigns: 0
+curriculum_blocks:
+- BASELINE
+- RAND50
+forbidden_blocks:
+- BASELINE
+questa_bin: ''
+questa_tool_suffix: .exe
+questa_work_dir: runs/questa
+questa_src_list: tb_rl/rl_files.list
+questa_test: FIFO_rl_test
+questa_top: work.FIFO_rl_top
+questa_timeout_s: 600

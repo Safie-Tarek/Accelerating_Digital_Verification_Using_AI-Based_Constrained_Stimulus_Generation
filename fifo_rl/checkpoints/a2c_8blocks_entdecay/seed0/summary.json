@@ -1,0 +1,68 @@
+{
+ "agent": "a2c",
+ "reward_mode": "action",
+ "seed": 0,
+ "campaign": 1700,
+ "campaigns": 50,
+ "closure_rate": 1.0,
+ "tests_used": {
+  "mean": 1.56,
+  "median": 1.5
+ },
+ "tests_to_close": {
+  "mean": 1.56,
+  "median": 1.5
+ },
+ "tests_charged": {
+  "mean": 1.56,
+  "median": 1.5
+ },
+ "cycles_per_campaign": {
+  "mean": 169.56,
+  "median": 163.5
+ },
+ "cycles_to_close": {
+  "mean": 169.56,
+  "median": 163.5
+ },
+ "final_bins": {
+  "mean": 64.0,
+  "median": 64.0
+ },
+ "return": {
+  "mean": 1.131875,
+  "median": 1.1328125
+ },
+ "blocks_per_test": {
+  "mean": 10.0,
+  "median": 10.0
+ },
+ "wall_time_per_test_s": {
+  "mean": 0.017841810256262153,
+  "median": 0.016316100000040024
+ },
+ "sim_time_per_test_s": {
+  "mean": 0.017841810256262153,
+  "median": 0.016316100000040024
+ },
+ "wall_time_per_campaign_s": {
+  "mean": 0.027833223999768963,
+  "median": 0.026429699997606804
+ },
+ "action_counts": {
+  "RESET": 0,
+  "IDLE": 0,
+  "WRITE": 183,
+  "READ": 0,
+  "WRITE_READ": 0,
+  "RAND50": 497,
+  "RESET_TRAFFIC": 100,
+  "BASELINE": 0,
+  "END_TEST": 78
+ },
+ "random_block_share": 0.6371794871794871,
+ "start_bins": {
+  "mean": 0.0,
+  "median": 0.0
+ }
+}

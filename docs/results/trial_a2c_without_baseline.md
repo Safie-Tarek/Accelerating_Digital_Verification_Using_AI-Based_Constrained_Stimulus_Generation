@@ -266,4 +266,4 @@ python -m scripts.run_campaign eval --agent a2c --checkpoint <run>/best.pt --rew
        --launcher questa --eval-campaigns 10 --seed 0
 ```
 
-Run folders (git-ignored, on the training PC) are listed in the full version.
+Run folders (git-ignored, on the training PC) are listed in the full version. The checkpoints the demo uses are committed in `fifo_rl/checkpoints/` (`a2c_8blocks_entdecay/`, `ddqn_8blocks_C/`).

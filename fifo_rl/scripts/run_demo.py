@@ -31,8 +31,8 @@ import time
 from pathlib import Path
 
 QUESTA_BIN = "C:/questasim64_2024.1/win64"
-A2C = "runs/campaign/a2c_entdecay/decay1500_seed{s}/best.pt"
-DDQN = "runs/campaign/ddqn_tune/C_steady_seed{s}/best.pt"
+A2C = "checkpoints/a2c_8blocks_entdecay/seed{s}/best.pt"
+DDQN = "checkpoints/ddqn_8blocks_C/seed{s}/best.pt"
 CURRICULUM = "checkpoints/a2c_curriculum_F3000/seed{s}/best.pt"
 SEEDS = (0, 1, 2)
 # label, agent kind, checkpoint pattern
