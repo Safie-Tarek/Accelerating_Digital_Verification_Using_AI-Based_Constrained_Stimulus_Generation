@@ -1,4 +1,4 @@
-from fifo_rl.coverage_model import BIN_INDEX, BIN_NAMES, COVERPOINTS, CROSSES, N_BINS
+from fifo_rl.dut.coverage_model import BIN_INDEX, BIN_NAMES, COVERPOINTS, CROSSES, N_BINS
 
 
 def bins_of(item):

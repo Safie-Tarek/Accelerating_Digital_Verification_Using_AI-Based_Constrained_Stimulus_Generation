@@ -13,7 +13,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from fifo_rl.coverage_model import BIN_INDEX, COVERPOINTS, CROSSES, N_BINS, bin_name, coverpoint_label, cross_label
+from fifo_rl.dut.coverage_model import BIN_INDEX, COVERPOINTS, CROSSES, N_BINS, bin_name, coverpoint_label, cross_label
 
 DEPTH = 8  # the only place the FIFO depth is written in Python
 

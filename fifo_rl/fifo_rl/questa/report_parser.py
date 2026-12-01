@@ -25,7 +25,7 @@ import re
 
 import numpy as np
 
-from fifo_rl.coverage_model import BIN_INDEX, BIN_NAMES, N_BINS, bin_name
+from fifo_rl.dut.coverage_model import BIN_INDEX, BIN_NAMES, N_BINS, bin_name
 
 _ITEM_LINE = re.compile(r"^\s*(?:Coverpoint|Cross)\s+(\S+)")
 _BIN_LINE = re.compile(r"^\s*bin\s+(\S+)\s+(\d+)")

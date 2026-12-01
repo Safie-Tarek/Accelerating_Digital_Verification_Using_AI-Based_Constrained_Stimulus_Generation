@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fifo_rl import fake_fifo
+from fifo_rl.dut import fake_fifo
 from fifo_rl.launchers.base import SimulationError
 from fifo_rl.launchers.fake_launcher import FakeLauncher, format_report
 from fifo_rl.launchers.questa_launcher import QuestaLauncher

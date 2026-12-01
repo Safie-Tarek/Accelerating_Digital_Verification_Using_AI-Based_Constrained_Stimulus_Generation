@@ -13,8 +13,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from fifo_rl import fake_fifo
-from fifo_rl.coverage_model import BIN_NAMES
+from fifo_rl.dut import fake_fifo
+from fifo_rl.dut.coverage_model import BIN_NAMES
 from fifo_rl.launchers.questa_launcher import QuestaLauncher
 from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, plan_cycles
 from fifo_rl.plan.plan_file import TextPlanWriter

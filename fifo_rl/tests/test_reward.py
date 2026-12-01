@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from fifo_rl.coverage_model import N_BINS
+from fifo_rl.dut.coverage_model import N_BINS
 from fifo_rl.reward import RewardConfig, compute_reward
 
 RAW = RewardConfig(scale=1.0)  # default cost and bonus, but in plain "bins" units

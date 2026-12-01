@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fifo_rl.coverage_model import N_BINS
+from fifo_rl.dut.coverage_model import N_BINS
 
 
 @dataclass(frozen=True, eq=False)

@@ -1,13 +1,13 @@
-"""Tests for fifo_rl/fake_fifo.py: the Python FIFO must behave like FIFO.sv + the monitor."""
+"""Tests for fifo_rl/dut/fake_fifo.py: the Python FIFO must behave like FIFO.sv + the monitor."""
 
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from fifo_rl import fake_fifo
-from fifo_rl.coverage_model import BIN_INDEX, N_BINS
-from fifo_rl.fake_fifo import DEPTH, simulate, step
+from fifo_rl.dut import fake_fifo
+from fifo_rl.dut.coverage_model import BIN_INDEX, N_BINS
+from fifo_rl.dut.fake_fifo import DEPTH, simulate, step
 from fifo_rl.questa.report_parser import hits_vector
 
 FIXTURES = Path(__file__).parent / "fixtures"

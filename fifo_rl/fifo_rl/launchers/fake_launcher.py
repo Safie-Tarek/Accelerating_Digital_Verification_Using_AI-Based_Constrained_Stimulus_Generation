@@ -16,8 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
-from fifo_rl import fake_fifo
-from fifo_rl.coverage_model import BIN_NAMES
+from fifo_rl.dut import fake_fifo
+from fifo_rl.dut.coverage_model import BIN_NAMES
 from fifo_rl.launchers.base import RunOutput, SimulatorLauncher
 from fifo_rl.plan.actions import RESET_CYCLE, block_cycles
 from fifo_rl.plan.plan_file import read_plan

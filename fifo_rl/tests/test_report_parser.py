@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from fifo_rl.coverage_model import BIN_INDEX, BIN_NAMES
+from fifo_rl.dut.coverage_model import BIN_INDEX, BIN_NAMES
 from fifo_rl.questa.report_parser import ReportError, hits_vector, parse_bin_hits
 
 FIXTURES = Path(__file__).parent / "fixtures"

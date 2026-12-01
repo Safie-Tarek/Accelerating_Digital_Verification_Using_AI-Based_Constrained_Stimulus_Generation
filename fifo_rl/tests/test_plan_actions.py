@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from fifo_rl import fake_fifo
-from fifo_rl.coverage_model import BIN_INDEX
+from fifo_rl.dut import fake_fifo
+from fifo_rl.dut.coverage_model import BIN_INDEX
 from fifo_rl.plan.actions import (ACTION_INDEX, ACTIONS, END_TEST_ID, N_ACTIONS, RESET_CYCLE, block_cycles,
                                   get_action, plan_cycles, to_cycles)
 

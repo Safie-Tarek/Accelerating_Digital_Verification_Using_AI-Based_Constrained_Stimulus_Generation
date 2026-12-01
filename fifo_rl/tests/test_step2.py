@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from fifo_rl import fake_fifo
+from fifo_rl.dut import fake_fifo
 from fifo_rl.campaign.campaign_runner import CampaignRunner, RunConfig
 from fifo_rl.campaign.reward_attributor import ActionRewardAttributor, RewardAttributor
 from fifo_rl.launchers.fake_launcher import FakeLauncher, format_report
@@ -38,7 +38,7 @@ def test_step1_report_is_unchanged_by_the_option(tmp_path):
 
 
 def parse_counts(text):
-    from fifo_rl.coverage_model import BIN_NAMES
+    from fifo_rl.dut.coverage_model import BIN_NAMES
     hits = parse_bin_hits(text)
     return [hits[n] for n in BIN_NAMES]
 
@@ -61,7 +61,7 @@ def test_block_counts_add_up_to_the_test_minus_the_reset_cycle(tmp_path):
     total = parse_bin_hits(text)
     blocks = [_parse_lines(lines) for (cg, inst), lines in sections.items() if inst]
     reset = fake_fifo.bin_hit_counts(fake_fifo.simulate([RESET_CYCLE]))
-    from fifo_rl.coverage_model import BIN_NAMES
+    from fifo_rl.dut.coverage_model import BIN_NAMES
     for i, name in enumerate(BIN_NAMES):
         assert sum(b[name] for b in blocks) + reset[i] == total[name]
 

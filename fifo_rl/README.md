@@ -9,8 +9,8 @@ history before that date, and its results are in `../docs/archive/` and the olde
 
 | File | What it is |
 |---|---|
-| `fifo_rl/coverage_model.py` | The 64 coverage bins of `cg_FIFO`, in one fixed order (`BIN_NAMES`, `BIN_INDEX`, `N_BINS`) |
-| `fifo_rl/fake_fifo.py` | Python copy of the FIFO + monitor sampling: cycle list → 64-bin hits (used by the fake launcher) |
+| `fifo_rl/dut/coverage_model.py` | The 64 coverage bins of `cg_FIFO`, in one fixed order (`BIN_NAMES`, `BIN_INDEX`, `N_BINS`) |
+| `fifo_rl/dut/fake_fifo.py` | Python copy of the FIFO + monitor sampling: cycle list → 64-bin hits (used by the fake launcher) |
 | `fifo_rl/reward.py` | `compute_reward`: (new bins − 1 + 10 on the test that closes 64/64) / 64; settings in `RewardConfig` |
 | `fifo_rl/agents/random_agent.py` | `RandomAgent`: a random block every step (baseline) |
 | `fifo_rl/agents/replay_buffer.py` | `ReplayBuffer`: numpy ring buffer, `push` / `sample(B) -> Batch` (Contract E) |

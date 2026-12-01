@@ -18,7 +18,7 @@ from pathlib import Path
 
 import numpy as np
 
-from fifo_rl.fake_fifo import Sample, sample_bins
+from fifo_rl.dut.fake_fifo import Sample, sample_bins
 from fifo_rl.questa.report_parser import hits_vector
 
 BIN = "C:/questasim64_2024.1/win64/"

@@ -22,7 +22,7 @@ Why these defaults (measured on the fake FIFO, random agent over the 22 actions)
 
 from dataclasses import dataclass
 
-from fifo_rl.coverage_model import N_BINS
+from fifo_rl.dut.coverage_model import N_BINS
 
 
 @dataclass(frozen=True)
