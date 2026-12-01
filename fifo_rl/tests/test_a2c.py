@@ -8,7 +8,7 @@ import torch
 
 from fifo_rl.agents.a2c import A2CAgent, legal_mask
 from fifo_rl.campaign.campaign_store import CampaignStore
-from fifo_rl.evaluation import GreedyWrapper
+from fifo_rl.agents.players import GreedyWrapper
 from fifo_rl.plan.actions import ACTION_INDEX, END_TEST_ID, N_ACTIONS
 from fifo_rl.plan.state_encoder import StateEncoder
 from fifo_rl.plan.stimulus_plan import StimulusPlan
@@ -281,7 +281,7 @@ def test_load_refuses_a_dqn_checkpoint(tmp_path):
 
 def test_trains_and_plays_whole_campaigns_on_the_fake_fifo(tmp_path):
     from fifo_rl.campaign.campaign_runner import CampaignRunner, RunConfig
-    from fifo_rl.evaluation import GreedyWrapper
+    from fifo_rl.agents.players import GreedyWrapper
     from fifo_rl.launchers.fake_launcher import FakeLauncher
 
     config = RunConfig(campaign_budget=5, reward_mode="action", run_root=tmp_path)

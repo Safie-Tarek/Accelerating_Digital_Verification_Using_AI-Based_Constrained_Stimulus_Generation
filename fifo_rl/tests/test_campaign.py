@@ -305,7 +305,7 @@ def test_resume_keeps_the_loaded_agent_when_nothing_beats_it(tmp_path, monkeypat
     monkeypatch.chdir(tmp_path)
     ckpt = pretrained(tmp_path)
     scores = iter(range(0, -100, -1))  # every validation scores lower than the one before
-    monkeypatch.setattr(run_campaign, "score", lambda summary: (next(scores),))
+    monkeypatch.setattr("fifo_rl.training.trainer.score", lambda summary: (next(scores),))
     run_campaign.train(resume_cfg(), tmp_path / "res", DQNAgent, verbose=False, resume=ckpt)
     assert [r["best"] for r in rows(tmp_path / "res" / "eval.csv")] == ["1", "0", "0"]
     loaded, kept = DQNAgent.load(ckpt), DQNAgent.load(tmp_path / "res" / "best.pt")
