@@ -224,6 +224,8 @@ Set-up: as F3000, plus `--warmup-max-blocks 4`: every training and validation ca
 
 ## 10. How to reproduce
 
+The trained F3000 checkpoints (3 seeds, `best.pt` and `best_phase1.pt`) are saved in [`fifo_rl/checkpoints/a2c_curriculum_F3000/`](../../fifo_rl/checkpoints/a2c_curriculum_F3000/README.md), so you can evaluate them without retraining.
+
 The defaults changed after F was run (8 blocks, entropy decay), so the extra flags below are needed to get the results above:
 
 ```bash
