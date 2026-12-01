@@ -68,7 +68,7 @@ Each baseline was run on the same 300 campaigns as each A2C seed. Values are the
 
 - **Entropy** falls from ~2.0 (almost uniform over 9 blocks, ln 9 = 2.2) to ~0 for seeds 1 and 2 by campaign 2,000. Seed 0 stays around 0.5: its policy still hesitates between `BASELINE` and `WRITE` at some positions.
 - **Value loss** drops to ~0.001 within 300 campaigns. The critic predicts the remaining reward almost exactly, because the outcome of `BASELINE` ×10 hardly varies.
-- So the policy becomes deterministic. It is stable because it has settled on one plan, not because it keeps improving. With `ent_coef` 0.01 that happens by campaign ~1,000. Mohamed's earlier runs with `ent_coef` 0.05 and 0.1 found the same plan and trained less stably.
+- So the policy becomes deterministic. It is stable because it has settled on one plan, not because it keeps improving. With `ent_coef` 0.01 that happens by campaign ~1,000. The team's earlier runs with `ent_coef` 0.05 and 0.1 found the same plan and trained less stably.
 
 ## 5. Real Questa (10 campaigns, same day)
 

@@ -53,5 +53,5 @@ def test_default_config_has_the_a2c_keys():
     assert (cfg["a2c_grad_clip"], cfg["vf_coef"], cfg["ent_coef"], cfg["gae_lambda"]) == (0.5, 0.5, 0.01, 0.95)
     assert cfg["a2c_rollout_tests"] == 4 and cfg["a2c_normalize_adv"] is True
     assert (cfg["hidden"], cfg["grad_clip"]) == ([128, 128], 10.0)
-    # DQN defaults = tuned setting C (docs/results/trial_a2c_without_baseline.md 5.5)
+    # DQN defaults = tuned setting C (docs/results/trial_a2c_without_baseline.md §6)
     assert (cfg["lr"], cfg["train_freq"], cfg["target_sync"], cfg["buffer_capacity"], cfg["eps_decay_steps"]) ==         (pytest.approx(1e-4), 4, 1000, 100000, 80000)
